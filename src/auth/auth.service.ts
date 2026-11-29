@@ -133,8 +133,8 @@ export class AuthService {
           newUser.id,
           AUTH_EMAIL_PURPOSE.ACCOUNT_CREATED,
         );
-      } catch (error) {
-        this.logger.warn('Unable to queue account created email:', error);
+      } catch {
+        this.logger.error('Unable to queue account created email');
       }
 
       return {
@@ -361,8 +361,8 @@ export class AuthService {
             user.id,
             AUTH_EMAIL_PURPOSE.GOOGLE_ACCOUNT_CREATED,
           );
-        } catch (error) {
-          this.logger.warn('Unable to queue Google account created email:', error);
+        } catch {
+          this.logger.error('Unable to queue Google account created email');
         }
       }
 

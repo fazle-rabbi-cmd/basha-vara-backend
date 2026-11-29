@@ -14,7 +14,6 @@ import { AdminModule } from './admin/admin.module.js';
 import { UploadsModule } from './uploads/uploads.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
 import { NotificationEmailQueueModule } from './email/notification-email-queue.module.js';
-import { AuthEmailWorkerModule } from './email/auth-email-worker.module.js';
 import { MessagesModule } from './messages/messages.module.js';
 import { PaymentsModule } from './payments/payments.module.js';
 import { LeaseAgreementsModule } from './lease-agreements/lease-agreements.module.js';
@@ -54,7 +53,6 @@ import { SecurityModule } from './security/security.module.js';
     UploadsModule,
     NotificationsModule,
     NotificationEmailQueueModule,
-    AuthEmailWorkerModule,
     MessagesModule,
     PaymentsModule,
     LeaseAgreementsModule,

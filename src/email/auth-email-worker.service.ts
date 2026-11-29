@@ -24,12 +24,6 @@ export class AuthEmailWorkerService implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   async onModuleInit() {
-    const emailWorkerEnabled = process.env.EMAIL_WORKER_ENABLED === 'true';
-    if (!emailWorkerEnabled) {
-      this.logger.log('Email worker is disabled (EMAIL_WORKER_ENABLED=false)');
-      return;
-    }
-
     const dbUrl = process.env.DATABASE_URL;
     if (!dbUrl) {
       throw new Error('DATABASE_URL environment variable is required for PgBoss');
@@ -89,10 +83,6 @@ export class AuthEmailWorkerService implements OnModuleInit, OnModuleDestroy {
     if (this.boss) {
       await this.boss.stop();
     }
-  }
-
-  private isWorkerEnabled(): boolean {
-    return process.env.EMAIL_WORKER_ENABLED === 'true';
   }
 
   private async processEmail(job: AuthEmailJob) {
