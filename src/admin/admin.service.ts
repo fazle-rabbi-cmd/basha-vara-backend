@@ -71,20 +71,92 @@ export class AdminService {
       },
       select: {
         area: true,
+        viewCount: true,
+        favouriteCount: true,
       },
     });
 
-    const areaCounts = properties.reduce((acc, prop) => {
+    // Bangla area names mapping (move to database table in production)
+    const areaBnMap: Record<string, string> = {
+      'Dhanmondi': 'ধানমন্ডি',
+      'Gulshan': 'গুলশান',
+      'Banani': 'বনানী',
+      'Uttara': 'উত্তরা',
+      'Mirpur': 'মিরপুর',
+      'Mohammadpur': 'মোহাম্মদপুর',
+      'Bashundhara': 'বসুন্ধরা',
+      'Motijheel': 'মতিঝিল',
+      'Mohakhali': 'মহাখালী',
+      'Badda': 'বাড্ডা',
+      'Rampura': 'রামপুরা',
+      'Malibagh': 'মালিবাগ',
+      'Farmgate': 'ফার্মগেট',
+      'Tejgaon': 'তেজগাঁও',
+      'Lalmatia': 'লালমাটিয়া',
+      'Khilgaon': 'খিলগাঁও',
+      'Pallabi': 'পল্লবী',
+      'Shyamoli': 'শ্যামলী',
+      'Adabor': 'আদাবর',
+      'Kafrul': 'কাফরুল',
+      'Agargaon': 'আগারগাঁও',
+      'Sher-e-Bangla Nagar': 'শেরেবাংলা নগর',
+      'Tajgaon': 'তাজগাঁও',
+      'Hatirjheel': 'হাতিরঝিল',
+      'Segunbagicha': 'সেগুনবাগিচা',
+      'Kakrail': 'কাকরাইল',
+      'Ramna': 'রমনা',
+      'Paltan': 'পল্টন',
+      'Dilkusha': 'দিলকুশা',
+      'Wari': 'ওয়ারী',
+      'Nayabazar': 'নায়াবাজার',
+      'Sutrapur': 'সূত্রাপুর',
+      'Bangshal': 'বংশাল',
+      'Gandaria': 'গান্ধারিয়া',
+      'Shahjahanpur': 'শাহজাহানপুর',
+      'Matuail': 'মাতুয়াইল',
+      'Sabujbagh': 'সবুজবাগ',
+      'Kamrangirchar': 'কামরাঙ্গীরচর',
+      'Hazrat Shahjalal International Airport': 'হযরত শাহজালাল আন্তর্জাতিক বিমানবন্দর',
+      'Kuril': 'কুরিল',
+      'Bashabo': 'বাসাবো',
+      'Banasree': 'বানশ্রী',
+      'Aftabnagar': 'আফতাবনগর',
+      'Baridhara': 'বারিধারা',
+      'Nikunjo': 'নিকুঞ্জ',
+      'Khilket': 'খিলকেট',
+      'Uttarkhan': 'উত্তরখান',
+      'Diabari': 'দিয়াবাড়ী',
+      'Ashulia': 'আশুলিয়া',
+      'Savar': 'সাভার',
+      'Dhamrai': 'ধামরাই',
+      'Manikganj': 'মানিকগঞ্জ',
+    };
+
+    const areaStats = properties.reduce((acc, prop) => {
       if (prop.area) {
-        acc[prop.area] = (acc[prop.area] || 0) + 1;
+        if (!acc[prop.area]) {
+          acc[prop.area] = { count: 0, views: 0, favourites: 0 };
+        }
+        acc[prop.area].count += 1;
+        acc[prop.area].views += prop.viewCount;
+        acc[prop.area].favourites += prop.favouriteCount;
       }
       return acc;
-    }, {} as Record<string, number>);
+    }, {} as Record<string, { count: number; views: number; favourites: number }>);
 
-    return Object.entries(areaCounts)
-      .map(([name, count]) => ({ name, count }))
-      .sort((a, b) => b.count - a.count)
-      .slice(0, 8);
+    return Object.entries(areaStats)
+      .map(([name, stats]) => ({
+        name,
+        bn: areaBnMap[name] || name, // Use Bangla name if available, fallback to English
+        count: stats.count,
+        views: stats.views,
+        favourites: stats.favourites,
+        // Weighted score: property count (50%), views (30%), favourites (20%)
+        score: stats.count * 0.5 + stats.views * 0.3 + stats.favourites * 0.2,
+      }))
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 8)
+      .map(({ name, bn, count, views, favourites }) => ({ name, bn, count, views, favourites }));
   }
 
   async getProperties(query?: { search?: string; status?: PropertyStatus }) {

@@ -14,12 +14,13 @@ async function bootstrap() {
   const logger = new Logger('Bootstrap');
   logger.log('Starting Basha Vara Backend...');
 
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create(AppModule, {
+    logger: ['log', 'error', 'warn', 'debug'],
+  });
   logger.log('NestJS application created successfully');
 
   // WebSocket Adapter
   app.useWebSocketAdapter(new IoAdapter(app));
-  logger.log('WebSocket adapter configured');
 
   // Enable gzip compression for faster responses
   app.use(compression());

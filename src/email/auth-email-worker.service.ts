@@ -1,11 +1,10 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { UserStatus } from '@prisma/client';
 import { createHash, randomBytes } from 'node:crypto';
 import nodemailer from 'nodemailer';
 import type { Transporter } from 'nodemailer';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { PgBossService } from '../pg-boss/pg-boss.service.js';
+import { PgBoss } from 'pg-boss';
 import {
   AUTH_ACTION_TOKEN_PURPOSE,
   AUTH_EMAIL_PURPOSE,
@@ -18,19 +17,27 @@ export class AuthEmailWorkerService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(AuthEmailWorkerService.name);
   private transporter?: Transporter;
   private brevoApiKey?: string;
+  private boss?: PgBoss;
 
   constructor(
-    private readonly config: ConfigService,
     private readonly prisma: PrismaService,
-    private readonly pgBoss: PgBossService,
   ) {}
 
   async onModuleInit() {
-    const emailFrom = this.config.get<string>('EMAIL_FROM');
-    this.brevoApiKey = this.config.get<string>('BREVO_API_KEY')?.trim() || undefined;
-    const host = this.config.get<string>('SMTP_HOST');
-    const user = this.config.get<string>('SMTP_USER');
-    const pass = this.config.get<string>('SMTP_PASS');
+    const dbUrl = process.env.DATABASE_URL;
+    if (!dbUrl) {
+      throw new Error('DATABASE_URL environment variable is required for PgBoss');
+    }
+    this.boss = new PgBoss(dbUrl);
+    await this.boss.start();
+    await this.boss.createQueue(AUTH_EMAIL_QUEUE);
+
+    await new Promise(resolve => setTimeout(resolve, 1000)); // Wait for initialization
+    const emailFrom = process.env.EMAIL_FROM;
+    this.brevoApiKey = process.env.BREVO_API_KEY?.trim() || undefined;
+    const host = process.env.SMTP_HOST;
+    const user = process.env.SMTP_USER;
+    const pass = process.env.SMTP_PASS;
 
     if (!emailFrom || (!this.brevoApiKey && (!host || !user || !pass))) {
       throw new Error(
@@ -41,8 +48,8 @@ export class AuthEmailWorkerService implements OnModuleInit, OnModuleDestroy {
     if (!this.brevoApiKey) {
       this.transporter = nodemailer.createTransport({
         host,
-        port: Number(this.config.get<string>('SMTP_PORT') ?? 587),
-        secure: this.config.get<string>('SMTP_SECURE') === 'true',
+        port: Number(process.env.SMTP_PORT ?? 587),
+        secure: process.env.SMTP_SECURE === 'true',
         auth: { user, pass },
         connectionTimeout: 10_000,
         greetingTimeout: 10_000,
@@ -51,7 +58,7 @@ export class AuthEmailWorkerService implements OnModuleInit, OnModuleDestroy {
       });
     }
 
-    await this.pgBoss.work(AUTH_EMAIL_QUEUE, async (jobs: { data: AuthEmailJob }[]) => {
+    await this.boss!.work(AUTH_EMAIL_QUEUE, async (jobs: { data: AuthEmailJob }[]) => {
       for (const job of jobs) {
         this.logger.log(`Auth email job picked up: ${JSON.stringify(job.data)}`);
         try {
@@ -73,6 +80,9 @@ export class AuthEmailWorkerService implements OnModuleInit, OnModuleDestroy {
 
   async onModuleDestroy() {
     this.transporter?.close();
+    if (this.boss) {
+      await this.boss.stop();
+    }
   }
 
   private async processEmail(job: AuthEmailJob) {
@@ -117,7 +127,7 @@ export class AuthEmailWorkerService implements OnModuleInit, OnModuleDestroy {
         });
       });
 
-      link = new URL('/set-password', this.config.getOrThrow<string>('FRONTEND_URL'));
+      link = new URL('/set-password', process.env.FRONTEND_URL || 'http://localhost:3000');
       link.searchParams.set('token', token);
       isSetup = purpose === AUTH_ACTION_TOKEN_PURPOSE.PASSWORD_SETUP;
     }
@@ -146,7 +156,7 @@ export class AuthEmailWorkerService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async sendEmail(to: string, subject: string, text: string) {
-    const from = this.config.getOrThrow<string>('EMAIL_FROM');
+    const from = process.env.EMAIL_FROM || 'Basha Vara <noreply@bashavara.com>';
     const [fromName, fromEmail] = from.includes('<')
       ? [from.slice(0, from.indexOf('<')).trim(), from.slice(from.indexOf('<') + 1, from.indexOf('>')).trim()]
       : ['Basha Vara', from.trim()];

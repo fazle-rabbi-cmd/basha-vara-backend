@@ -27,17 +27,19 @@ export class LoggingInterceptor implements NestInterceptor {
       tap(() => {
         const duration = Date.now() - startTime;
         const statusCode = response.statusCode;
-        const logLevel = statusCode >= 400 ? 'error' : 'info';
 
-        console.log(JSON.stringify({
-          level: logLevel,
-          requestId,
-          method: request.method,
-          url: request.url,
-          statusCode,
-          duration,
-          timestamp: new Date().toISOString(),
-        }));
+        // Only log errors (4xx and 5xx)
+        if (statusCode >= 400) {
+          console.error(JSON.stringify({
+            level: 'error',
+            requestId,
+            method: request.method,
+            url: request.url,
+            statusCode,
+            duration,
+            timestamp: new Date().toISOString(),
+          }));
+        }
       }),
       catchError((error) => {
         const duration = Date.now() - startTime;
@@ -96,7 +98,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
   imports: [
     LoggerModule.forRoot({
       pinoHttp: {
-        level: process.env.NODE_ENV === 'production' ? 'info' : 'debug',
+        level: process.env.NODE_ENV === 'production' ? 'error' : 'error',
         transport: process.env.NODE_ENV !== 'production' ? {
           target: 'pino-pretty',
           options: {

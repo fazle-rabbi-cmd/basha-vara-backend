@@ -27,8 +27,6 @@ import { JobFailureMonitorService } from './pg-boss/job-failure-monitor.service.
 import { TrustModule } from './trust/trust.module.js';
 import { ObservabilityModule } from './observability/observability.module.js';
 import { SecurityModule } from './security/security.module.js';
-import { AppController } from './app.controller.js';
-import { AppService } from './app.service.js';
 
 @Module({
   imports: [
@@ -68,7 +66,6 @@ import { AppService } from './app.service.js';
     ObservabilityModule,
     SecurityModule,
   ],
-  controllers: [AppController],
-  providers: [AppService, JobFailureMonitorService],
+  providers: [JobFailureMonitorService],
 })
 export class AppModule {}
