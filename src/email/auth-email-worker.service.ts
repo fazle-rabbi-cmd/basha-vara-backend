@@ -92,7 +92,8 @@ export class AuthEmailWorkerService implements OnModuleInit, OnModuleDestroy {
     });
     if (!user || user.status !== UserStatus.ACTIVE) return;
 
-    const isAccountCreated = job.purpose === AUTH_EMAIL_PURPOSE.GOOGLE_ACCOUNT_CREATED;
+    const isGoogleAccountCreated = job.purpose === AUTH_EMAIL_PURPOSE.GOOGLE_ACCOUNT_CREATED;
+    const isAccountCreated = job.purpose === AUTH_EMAIL_PURPOSE.ACCOUNT_CREATED;
     let link: URL | undefined;
     let isSetup = false;
 
@@ -132,21 +133,23 @@ export class AuthEmailWorkerService implements OnModuleInit, OnModuleDestroy {
       isSetup = purpose === AUTH_ACTION_TOKEN_PURPOSE.PASSWORD_SETUP;
     }
 
-    const subject = isAccountCreated
-      ? 'Your Basha Vara account is ready'
+    const subject = isGoogleAccountCreated || isAccountCreated
+      ? 'Welcome to Basha Vara!'
       : isSetup
       ? 'Set your Basha Vara password'
       : 'Reset your Basha Vara password';
     const text = [
       `Hello ${user.fullName},`,
       '',
-      isAccountCreated
+      isGoogleAccountCreated
         ? 'Your Basha Vara account was created successfully with Google sign-in.'
+        : isAccountCreated
+        ? 'Your Basha Vara account has been created successfully. Welcome to the community!'
         : isSetup
         ? 'Use the secure link below to set a password for email sign-in.'
         : 'Use the secure link below to choose a new password.',
-      ...(isAccountCreated
-        ? ['If you want to sign in with email and password, set a password from Security Settings after signing in with Google.']
+      ...(isGoogleAccountCreated || isAccountCreated
+        ? ['You can now log in and start using the platform.', 'If you need any help, feel free to contact our support team.']
         : ['This link expires in 30 minutes and can only be used once.', '', link!.toString()]),
       '',
       'If you did not request this, you can ignore this email.',

@@ -6,6 +6,7 @@ export const AUTH_ACTION_TOKEN_PURPOSE = {
 
 export const AUTH_EMAIL_PURPOSE = {
   GOOGLE_ACCOUNT_CREATED: 'GOOGLE_ACCOUNT_CREATED',
+  ACCOUNT_CREATED: 'ACCOUNT_CREATED',
 } as const;
 
 export type AuthEmailPurpose =
