@@ -5,6 +5,7 @@ import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import { AppModule } from './app.module.js';
 import { AllExceptionsFilter } from './common/filters/http-exception.filter.js';
+import { IoAdapter } from '@nestjs/platform-socket.io';
 
 // @ts-ignore - compression module types are available but not recognized by nodenext
 import compression from 'compression';
@@ -13,8 +14,13 @@ async function bootstrap() {
   const logger = new Logger('Bootstrap');
   logger.log('Starting Basha Vara Backend...');
 
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create(AppModule, {
+    logger: ['log', 'error', 'warn', 'debug'],
+  });
   logger.log('NestJS application created successfully');
+
+  // WebSocket Adapter
+  app.useWebSocketAdapter(new IoAdapter(app));
 
   // Enable gzip compression for faster responses
   app.use(compression());

@@ -23,6 +23,26 @@ export class PushNotificationsService implements OnModuleInit {
 
   private initializeFirebase() {
     try {
+      const serviceAccountPath = this.configService.get('FIREBASE_SERVICE_ACCOUNT_PATH');
+
+      if (serviceAccountPath) {
+        const fs = require('fs');
+        if (fs.existsSync(serviceAccountPath)) {
+          const serviceAccount = JSON.parse(fs.readFileSync(serviceAccountPath, 'utf8'));
+          const apps = getApps();
+          if (apps.length === 0) {
+            this.firebaseApp = initializeApp({
+              credential: cert(serviceAccount),
+            });
+          } else {
+            this.firebaseApp = apps[0];
+          }
+          this.messaging = getMessaging(this.firebaseApp);
+          this.logger.log('Firebase initialized successfully from service account file');
+          return;
+        }
+      }
+
       const projectId = this.configService.get('FIREBASE_PROJECT_ID');
       const privateKey = this.configService.get('FIREBASE_PRIVATE_KEY')?.replace(/\\n/g, '\n');
       const clientEmail = this.configService.get('FIREBASE_CLIENT_EMAIL');
@@ -46,7 +66,7 @@ export class PushNotificationsService implements OnModuleInit {
       }
 
       this.messaging = getMessaging(this.firebaseApp);
-      this.logger.log('Firebase initialized successfully');
+      this.logger.log('Firebase initialized successfully from environment variables');
     } catch (error) {
       this.logger.error('Failed to initialize Firebase:', error);
     }

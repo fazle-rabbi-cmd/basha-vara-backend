@@ -1,10 +1,8 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { Worker } from 'bullmq';
-import { Redis } from 'ioredis';
 import nodemailer from 'nodemailer';
 import type { Transporter } from 'nodemailer';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { PgBoss } from 'pg-boss';
 import {
   NOTIFICATION_EMAIL_QUEUE,
   type NotificationEmailJob,
@@ -14,22 +12,29 @@ import {
 @Injectable()
 export class NotificationEmailWorkerService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(NotificationEmailWorkerService.name);
-  private connection?: Redis;
-  private worker?: Worker<NotificationEmailJob>;
   private transporter?: Transporter;
   private brevoApiKey?: string;
+  private boss?: PgBoss;
 
   constructor(
-    private readonly config: ConfigService,
     private readonly prisma: PrismaService,
   ) {}
 
-  onModuleInit() {
-    const emailFrom = this.config.get<string>('EMAIL_FROM');
-    this.brevoApiKey = this.config.get<string>('BREVO_API_KEY')?.trim() || undefined;
-    const host = this.config.get<string>('SMTP_HOST');
-    const user = this.config.get<string>('SMTP_USER');
-    const pass = this.config.get<string>('SMTP_PASS');
+  async onModuleInit() {
+    const dbUrl = process.env.DATABASE_URL;
+    if (!dbUrl) {
+      throw new Error('DATABASE_URL environment variable is required for PgBoss');
+    }
+    this.boss = new PgBoss(dbUrl);
+    await this.boss.start();
+    await this.boss.createQueue(NOTIFICATION_EMAIL_QUEUE);
+
+    await new Promise(resolve => setTimeout(resolve, 1000)); // Wait for initialization
+    const emailFrom = process.env.EMAIL_FROM;
+    this.brevoApiKey = process.env.BREVO_API_KEY?.trim() || undefined;
+    const host = process.env.SMTP_HOST;
+    const user = process.env.SMTP_USER;
+    const pass = process.env.SMTP_PASS;
 
     if (!emailFrom || (!this.brevoApiKey && (!host || !user || !pass))) {
       this.logger.warn('Email worker not configured - skipping notification emails');
@@ -39,8 +44,8 @@ export class NotificationEmailWorkerService implements OnModuleInit, OnModuleDes
     if (!this.brevoApiKey) {
       this.transporter = nodemailer.createTransport({
         host,
-        port: Number(this.config.get<string>('SMTP_PORT') ?? 587),
-        secure: this.config.get<string>('SMTP_SECURE') === 'true',
+        port: Number(process.env.SMTP_PORT ?? 587),
+        secure: process.env.SMTP_SECURE === 'true',
         auth: { user, pass },
         connectionTimeout: 10_000,
         greetingTimeout: 10_000,
@@ -49,25 +54,30 @@ export class NotificationEmailWorkerService implements OnModuleInit, OnModuleDes
       });
     }
 
-    this.connection = new Redis(
-      this.config.get<string>('REDIS_URL') ?? 'redis://127.0.0.1:6379',
-      { maxRetriesPerRequest: null },
-    );
-    this.worker = new Worker(
-      NOTIFICATION_EMAIL_QUEUE,
-      (job) => this.processEmail(job.data),
-      { connection: this.connection, concurrency: 5 },
-    );
-    this.worker.on('failed', (job, error) => {
-      this.logger.error(`Notification email job ${job?.id ?? 'unknown'} failed: ${error.message}`);
+    await this.boss!.work(NOTIFICATION_EMAIL_QUEUE, async (jobs: { data: NotificationEmailJob }[]) => {
+      for (const job of jobs) {
+        this.logger.log(`Notification email job picked up: ${JSON.stringify(job.data)}`);
+        try {
+          await this.processEmail(job.data);
+          this.logger.log(`Notification email processed for user ${job.data.userId}`);
+        } catch (error) {
+          this.logger.error(`Failed to process notification email for user ${job.data.userId}:`, error);
+          throw error;
+        }
+      }
+    }).then(() => {
+      this.logger.log(`Notification email worker registered on queue: ${NOTIFICATION_EMAIL_QUEUE}`);
+    }).catch((error) => {
+      this.logger.error(`Failed to register notification email worker: ${error.message}`);
     });
     this.logger.log(`Notification email worker started with ${this.brevoApiKey ? 'Brevo' : 'SMTP'} delivery`);
   }
 
   async onModuleDestroy() {
-    await this.worker?.close();
-    await this.connection?.quit();
     this.transporter?.close();
+    if (this.boss) {
+      await this.boss.stop();
+    }
   }
 
   private async processEmail(job: NotificationEmailJob) {
@@ -86,7 +96,7 @@ export class NotificationEmailWorkerService implements OnModuleInit, OnModuleDes
     userName: string,
     data: NotificationEmailJob['data'],
   ): { subject: string; text: string } {
-    const frontendUrl = this.config.get<string>('FRONTEND_URL', 'http://localhost:3000');
+    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
 
     switch (purpose) {
       case 'NEW_VISIT_REQUEST':
@@ -237,7 +247,7 @@ export class NotificationEmailWorkerService implements OnModuleInit, OnModuleDes
   }
 
   private async sendEmail(to: string, subject: string, text: string) {
-    const from = this.config.getOrThrow<string>('EMAIL_FROM');
+    const from = process.env.EMAIL_FROM || 'Basha Vara <noreply@bashavara.com>';
     const [fromName, fromEmail] = from.includes('<')
       ? [from.slice(0, from.indexOf('<')).trim(), from.slice(from.indexOf('<') + 1, from.indexOf('>')).trim()]
       : ['Basha Vara', from.trim()];
