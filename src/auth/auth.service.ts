@@ -127,6 +127,16 @@ export class AuthService {
       const payload = { sub: newUser.id, email: newUser.email, roles, permissions };
       const accessToken = this.jwtService.sign(payload);
 
+      // Queue welcome email
+      try {
+        await this.authEmailQueue.queueEmail(
+          newUser.id,
+          AUTH_EMAIL_PURPOSE.ACCOUNT_CREATED,
+        );
+      } catch {
+        this.logger.error('Unable to queue account created email');
+      }
+
       return {
         accessToken,
         user: {
