@@ -18,10 +18,13 @@ export class AuthEmailWorkerService implements OnModuleInit, OnModuleDestroy {
   private transporter?: Transporter;
   private brevoApiKey?: string;
   private boss?: PgBoss;
+  private prisma: PrismaService;
 
   constructor(
-    private readonly prisma: PrismaService,
-  ) {}
+    prismaService?: PrismaService,
+  ) {
+    this.prisma = prismaService || new PrismaService();
+  }
 
   async onModuleInit() {
     const dbUrl = process.env.DATABASE_URL;
@@ -31,6 +34,9 @@ export class AuthEmailWorkerService implements OnModuleInit, OnModuleDestroy {
     this.boss = new PgBoss(dbUrl);
     await this.boss.start();
     await this.boss.createQueue(AUTH_EMAIL_QUEUE);
+
+    // Initialize Prisma if not already initialized
+    await this.prisma.onModuleInit();
 
     await new Promise(resolve => setTimeout(resolve, 1000)); // Wait for initialization
     const emailFrom = process.env.EMAIL_FROM;
