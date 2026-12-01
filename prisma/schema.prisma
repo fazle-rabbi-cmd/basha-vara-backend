@@ -15,6 +15,7 @@ model User {
   passwordHash                String?
   fullName                    String
   avatarUrl                   String?
+  bio                         String?
   status                      UserStatus            @default(ACTIVE)
   emailVisibility             ContactVisibility     @default(MASKED)
   phoneVisibility             ContactVisibility     @default(MASKED)
