@@ -251,6 +251,7 @@ export class AuthService {
       fullName: user.fullName,
       phone: user.phone,
       avatarUrl: user.avatarUrl,
+      homeDistrict: user.homeDistrict,
       hasPassword: Boolean(user.passwordHash),
       status: user.status,
       roles,

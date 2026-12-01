@@ -1,5 +1,5 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsOptional, IsString, IsUrl, MinLength, MaxLength } from 'class-validator';
+import { IsOptional, IsString, IsUrl, MinLength } from 'class-validator';
 
 export class UpdateUserDto {
   @ApiPropertyOptional({ example: 'Tanvir Hossain', description: 'User full name' })
@@ -18,9 +18,8 @@ export class UpdateUserDto {
   @IsUrl()
   avatarUrl?: string;
 
-  @ApiPropertyOptional({ example: 'Software engineer looking for a 2BHK apartment in Dhanmondi', description: 'User bio/about me' })
+  @ApiPropertyOptional({ example: 'Dhaka', description: 'Home district of the user' })
   @IsOptional()
   @IsString()
-  @MaxLength(500)
-  bio?: string;
+  homeDistrict?: string;
 }

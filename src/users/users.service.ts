@@ -193,7 +193,7 @@ export class UsersService {
         ...(dto.fullName !== undefined && { fullName: dto.fullName.trim() }),
         ...(dto.phone !== undefined && { phone: dto.phone.trim() }),
         ...(dto.avatarUrl !== undefined && { avatarUrl: dto.avatarUrl.trim() }),
-        ...(dto.bio !== undefined && { bio: dto.bio.trim() }),
+        ...(dto.homeDistrict !== undefined && { homeDistrict: dto.homeDistrict.trim() }),
       },
       include: {
         roles: {
@@ -212,7 +212,7 @@ export class UsersService {
       fullName: updated.fullName,
       phone: updated.phone,
       avatarUrl: updated.avatarUrl,
-      bio: updated.bio,
+      homeDistrict: updated.homeDistrict,
       status: updated.status,
       roles: updated.roles.map((r) => r.role.name),
       tenantProfile: updated.tenantProfile,
