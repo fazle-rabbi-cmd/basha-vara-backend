@@ -17,4 +17,9 @@ export class UpdateUserDto {
   @IsOptional()
   @IsUrl()
   avatarUrl?: string;
+
+  @ApiPropertyOptional({ example: 'Dhaka', description: 'Home district of the user' })
+  @IsOptional()
+  @IsString()
+  homeDistrict?: string;
 }
