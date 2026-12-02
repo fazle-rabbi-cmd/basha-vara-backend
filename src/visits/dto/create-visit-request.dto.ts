@@ -9,6 +9,7 @@ import {
   IsOptional,
   IsString,
   Min,
+  Max,
   ValidateNested,
 } from 'class-validator';
 
@@ -78,6 +79,7 @@ export class CreateVisitRequestDto {
   @Type(() => Number)
   @IsNumber()
   @Min(1)
+  @Max(10)
   guestCount?: number;
 
   @ApiPropertyOptional({
