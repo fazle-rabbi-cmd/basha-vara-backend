@@ -4,6 +4,7 @@ import { UpdateUserDto } from './dto/update-user.dto.js';
 import { UpdateTenantProfileDto } from './dto/update-tenant-profile.dto.js';
 import { UpdateLandlordProfileDto } from './dto/update-landlord-profile.dto.js';
 import { UpdateContactPrivacyDto } from './dto/update-contact-privacy.dto.js';
+import { UpdateLocationPreferenceDto } from './dto/update-location-preference.dto.js';
 import { Prisma, ContactVisibility } from '@prisma/client';
 
 @Injectable()
@@ -310,5 +311,43 @@ export class UsersService {
     });
 
     return updated;
+  }
+
+  async getLocationPreference(userId: string) {
+    const locationPreference = await this.prisma.userLocationPreference.findUnique({
+      where: { userId },
+    });
+
+    if (!locationPreference) {
+      return {
+        city: '',
+        district: '',
+        preferredAreas: '',
+        locationEnabled: true,
+      };
+    }
+
+    return locationPreference;
+  }
+
+  async updateLocationPreference(userId: string, dto: UpdateLocationPreferenceDto) {
+    const locationPreference = await this.prisma.userLocationPreference.upsert({
+      where: { userId },
+      create: {
+        userId,
+        city: dto.city?.trim() || null,
+        district: dto.district?.trim() || null,
+        preferredAreas: dto.preferredAreas?.trim() || null,
+        locationEnabled: dto.locationEnabled !== undefined ? dto.locationEnabled : true,
+      },
+      update: {
+        ...(dto.city !== undefined && { city: dto.city.trim() || null }),
+        ...(dto.district !== undefined && { district: dto.district.trim() || null }),
+        ...(dto.preferredAreas !== undefined && { preferredAreas: dto.preferredAreas.trim() || null }),
+        ...(dto.locationEnabled !== undefined && { locationEnabled: dto.locationEnabled }),
+      },
+    });
+
+    return locationPreference;
   }
 }

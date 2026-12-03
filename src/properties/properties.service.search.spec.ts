@@ -8,6 +8,11 @@ describe('PropertiesService - Search & Filter Tests', () => {
   let prisma: any;
 
   beforeEach(async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ features: [] }),
+    }));
+
     const mockPrisma = {
       property: {
         count: vi.fn(),
@@ -55,6 +60,7 @@ describe('PropertiesService - Search & Filter Tests', () => {
 
   afterEach(() => {
     vi.clearAllMocks();
+    vi.unstubAllGlobals();
   });
 
   describe('findAll', () => {
@@ -141,6 +147,30 @@ describe('PropertiesService - Search & Filter Tests', () => {
         orderBy: { createdAt: 'desc' },
         include: expect.any(Object),
       });
+    });
+
+    it('should filter by district and match any preferred area', async () => {
+      prisma.property.count.mockResolvedValue(0);
+      prisma.property.findMany.mockResolvedValue([]);
+
+      await service.findAll({
+        district: 'Dhaka',
+        areas: ['Gulshan', 'Dhanmondi'],
+      } as any);
+
+      expect(prisma.property.findMany).toHaveBeenCalledWith(expect.objectContaining({
+        where: expect.objectContaining({
+          district: { contains: 'Dhaka', mode: 'insensitive' },
+          AND: [
+            {
+              OR: [
+                { area: { contains: 'Gulshan', mode: 'insensitive' } },
+                { area: { contains: 'Dhanmondi', mode: 'insensitive' } },
+              ],
+            },
+          ],
+        }),
+      }));
     });
 
     it('should filter by property type', async () => {
@@ -365,6 +395,185 @@ describe('PropertiesService - Search & Filter Tests', () => {
         orderBy: { createdAt: 'desc' },
         include: expect.any(Object),
       });
+    });
+  });
+
+  describe('getLocationSuggestions', () => {
+    it('suggests Feni district from map data even without a published listing', async () => {
+      prisma.property.findMany.mockResolvedValue([]);
+      vi.mocked(global.fetch).mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          features: [
+            { properties: {
+              name: 'Feni District',
+              countrycode: 'BD',
+              osm_key: 'boundary',
+              osm_value: 'administrative',
+              extra: { admin_level: '5' },
+              state: 'Chattogram Division',
+            } },
+            { properties: {
+              name: 'Dhaka District',
+              countrycode: 'BD',
+              osm_key: 'boundary',
+              osm_value: 'administrative',
+              extra: { admin_level: '5' },
+            } },
+            { properties: {
+              name: 'Feni',
+              countrycode: 'US',
+              osm_key: 'boundary',
+              osm_value: 'administrative',
+              extra: { admin_level: '5' },
+            } },
+          ],
+        }),
+      } as Response);
+
+      await expect(service.getLocationSuggestions({
+        level: 'district',
+        query: 'Feni',
+      } as any)).resolves.toEqual([{ value: 'Feni', context: 'Chattogram Division' }]);
+    });
+
+    it('scopes city suggestions to the selected district and country', async () => {
+      prisma.property.findMany.mockResolvedValue([]);
+      vi.mocked(global.fetch).mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          features: [
+            { properties: {
+              name: 'Feni',
+              countrycode: 'BD',
+              osm_key: 'place',
+              osm_value: 'city',
+              type: 'city',
+              county: 'Feni Sadar Upazila',
+            } },
+            { properties: {
+              name: 'Chattogram',
+              countrycode: 'BD',
+              osm_key: 'place',
+              osm_value: 'city',
+              type: 'city',
+              county: 'Chattogram District',
+            } },
+          ],
+        }),
+      } as Response);
+
+      await expect(service.getLocationSuggestions({
+        level: 'city',
+        query: 'Fe',
+        district: 'Feni',
+      } as any)).resolves.toEqual([{ value: 'Feni', context: 'Feni' }]);
+
+      const requestUrl = new URL(String(vi.mocked(global.fetch).mock.calls[0][0]));
+      expect(requestUrl.searchParams.get('q')).toBe('Fe, Feni, Bangladesh');
+      expect(requestUrl.searchParams.get('bbox')).toBe('88.0,20.5,92.7,26.7');
+    });
+
+    it('returns neighborhood place results for the selected city', async () => {
+      prisma.property.findMany.mockResolvedValue([]);
+      vi.mocked(global.fetch).mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          features: [
+            { properties: {
+              name: 'Gulshan',
+              countrycode: 'BD',
+              city: 'Dhaka',
+              osm_key: 'place',
+              osm_value: 'suburb',
+            } },
+            { properties: {
+              name: 'Gulshan Mosque',
+              countrycode: 'BD',
+              city: 'Dhaka',
+              osm_key: 'amenity',
+              osm_value: 'place_of_worship',
+            } },
+          ],
+        }),
+      } as Response);
+
+      await expect(service.getLocationSuggestions({
+        level: 'area',
+        query: 'Gul',
+        district: 'Dhaka',
+        city: 'Dhaka',
+      } as any)).resolves.toEqual([{ value: 'Gulshan', context: 'Dhaka, Dhaka' }]);
+    });
+
+    it('returns matching published districts only', async () => {
+      prisma.property.findMany.mockResolvedValue([{ district: 'Dhaka' }]);
+
+      await expect(service.getLocationSuggestions({
+        level: 'district',
+        query: 'dha',
+      } as any)).resolves.toEqual([{ value: 'Dhaka', context: 'District' }]);
+
+      expect(prisma.property.findMany).toHaveBeenCalledWith(expect.objectContaining({
+        where: {
+          status: 'PUBLISHED',
+          district: { contains: 'dha', mode: 'insensitive' },
+        },
+        distinct: ['district'],
+        take: 8,
+      }));
+    });
+
+    it('scopes city suggestions to the selected district', async () => {
+      prisma.property.findMany.mockResolvedValue([{ city: 'Dhaka', district: 'Dhaka' }]);
+
+      await expect(service.getLocationSuggestions({
+        level: 'city',
+        query: 'dha',
+        district: 'Dhaka',
+      } as any)).resolves.toEqual([{ value: 'Dhaka', context: 'Dhaka' }]);
+
+      expect(prisma.property.findMany).toHaveBeenCalledWith(expect.objectContaining({
+        where: {
+          status: 'PUBLISHED',
+          district: { contains: 'Dhaka', mode: 'insensitive' },
+          city: { contains: 'dha', mode: 'insensitive' },
+        },
+        distinct: ['city', 'district'],
+      }));
+    });
+
+    it('scopes area suggestions to the selected district and city', async () => {
+      prisma.property.findMany.mockResolvedValue([{
+        area: 'Dhanmondi',
+        city: 'Dhaka',
+        district: 'Dhaka',
+      }]);
+
+      await expect(service.getLocationSuggestions({
+        level: 'area',
+        query: 'dhan',
+        district: 'Dhaka',
+        city: 'Dhaka',
+      } as any)).resolves.toEqual([{ value: 'Dhanmondi', context: 'Dhaka, Dhaka' }]);
+
+      expect(prisma.property.findMany).toHaveBeenCalledWith(expect.objectContaining({
+        where: {
+          status: 'PUBLISHED',
+          district: { contains: 'Dhaka', mode: 'insensitive' },
+          city: { contains: 'Dhaka', mode: 'insensitive' },
+          area: { contains: 'dhan', mode: 'insensitive' },
+        },
+        distinct: ['area', 'city', 'district'],
+      }));
+    });
+
+    it('skips the database for queries shorter than two characters', async () => {
+      await expect(service.getLocationSuggestions({
+        level: 'district',
+        query: 'd',
+      } as any)).resolves.toEqual([]);
+      expect(prisma.property.findMany).not.toHaveBeenCalled();
     });
   });
 

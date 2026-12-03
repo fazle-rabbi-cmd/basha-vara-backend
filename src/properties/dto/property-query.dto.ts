@@ -19,6 +19,23 @@ export class PropertyQueryDto {
   @IsString()
   city?: string;
 
+  @ApiPropertyOptional({ example: 'Dhaka', description: 'District filter' })
+  @IsOptional()
+  @IsString()
+  district?: string;
+
+  @ApiPropertyOptional({ type: [String], description: 'Match any of these areas' })
+  @IsOptional()
+  @Transform(({ value }) => {
+    if (typeof value === 'string') {
+      return value.split(',').map((item) => item.trim()).filter(Boolean);
+    }
+    return value;
+  })
+  @IsArray()
+  @IsString({ each: true })
+  areas?: string[];
+
   @ApiPropertyOptional({ enum: PropertyType, description: 'Type of property' })
   @IsOptional()
   @IsEnum(PropertyType)
