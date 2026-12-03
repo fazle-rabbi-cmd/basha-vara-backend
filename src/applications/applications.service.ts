@@ -13,6 +13,7 @@ import { NotificationsService } from '../notifications/notifications.service.js'
 import { NotificationEmailQueueService } from '../email/notification-email-queue.service.js';
 import { NotificationDigestService } from '../email/notification-digest.service.js';
 import { WORKFLOW_CONFIG } from '../config/workflow.config.js';
+import { ApplicationStateMachine, type ApplicationActor } from './domain/application-state-machine.js';
 
 @Injectable()
 export class ApplicationsService {
@@ -337,6 +338,7 @@ export class ApplicationsService {
     const isAdmin = roles.includes('ADMIN') || roles.includes('SUPER_ADMIN');
     const isLandlord = application.property.landlordId === userId;
     const isTenant = application.tenantId === userId;
+    const targetStatus = ApplicationStateMachine.normalize(dto.status);
 
     if (!isAdmin && !isLandlord && !isTenant) {
       throw new ForbiddenException('You do not have permission to modify this rental application');
@@ -344,8 +346,15 @@ export class ApplicationsService {
 
     // Tenant can only withdraw
     if (isTenant && !isAdmin && !isLandlord) {
-      if (dto.status !== ApplicationStatus.WITHDRAWN) {
+      if (targetStatus !== ApplicationStatus.WITHDRAWN) {
         throw new ForbiddenException('Tenants can only withdraw their own applications');
+      }
+
+      if (
+        ApplicationStateMachine.normalize(application.status) !== targetStatus &&
+        !ApplicationStateMachine.canTransition(application.status, targetStatus, 'TENANT')
+      ) {
+        throw new BadRequestException(`Cannot withdraw an application in ${application.status} status`);
       }
 
       return this.prisma.rentalApplication.update({
@@ -354,8 +363,37 @@ export class ApplicationsService {
       });
     }
 
+    const actor: ApplicationActor = isAdmin ? 'ADMIN' : 'LANDLORD';
+    if (
+      ApplicationStateMachine.normalize(application.status) !== targetStatus &&
+      !ApplicationStateMachine.canTransition(application.status, targetStatus, actor)
+    ) {
+      throw new BadRequestException(
+        `Invalid application status transition from ${application.status} to ${targetStatus}`,
+      );
+    }
+
+    if (application.status === targetStatus) {
+      return this.prisma.rentalApplication.update({
+        where: { id: applicationId },
+        data: { status: targetStatus },
+        include: {
+          property: {
+            select: { id: true, title: true, area: true },
+          },
+          tenant: {
+            select: { id: true, fullName: true, email: true },
+          },
+        },
+      });
+    }
+
+    if (ApplicationStateMachine.normalize(application.status) === targetStatus) {
+      return application;
+    }
+
     // Landlord / Admin selection workflow
-    if (dto.status === ApplicationStatus.SELECTED) {
+    if (targetStatus === ApplicationStatus.SELECTED) {
       // Transactional boundary: select tenant, set payment deadline, waitlist others
       return this.prisma.$transaction(async (tx) => {
         const paymentDeadline = new Date(Date.now() + WORKFLOW_CONFIG.application.escrowPaymentDeadlineHours * 60 * 60 * 1000);
@@ -384,11 +422,7 @@ export class ApplicationsService {
             propertyId: application.propertyId,
             id: { not: applicationId },
             status: {
-              in: [
-                ApplicationStatus.SUBMITTED,
-                ApplicationStatus.UNDER_REVIEW,
-                ApplicationStatus.SHORTLISTED,
-              ],
+              in: ApplicationStateMachine.getAllowedSources(ApplicationStatus.WAITLISTED, 'SYSTEM'),
             },
           },
           data: { status: ApplicationStatus.WAITLISTED },
@@ -442,7 +476,7 @@ export class ApplicationsService {
     // Other status updates (UNDER_REVIEW, SHORTLISTED, REJECTED)
     const updatedApplication = await this.prisma.rentalApplication.update({
       where: { id: applicationId },
-      data: { status: dto.status },
+      data: { status: targetStatus },
       include: {
         property: {
           select: {
@@ -467,22 +501,22 @@ export class ApplicationsService {
     let notificationMessage: string;
     let recipientId: string;
 
-    if (dto.status === ApplicationStatus.UNDER_REVIEW) {
+    if (targetStatus === ApplicationStatus.UNDER_REVIEW) {
       notificationType = NotificationType.APPLICATION_UNDER_REVIEW;
       notificationTitle = 'Application Under Review';
       notificationMessage = `Your application for ${updatedApplication.property.title} is under review`;
       recipientId = application.tenantId;
-    } else if (dto.status === ApplicationStatus.SHORTLISTED) {
+    } else if (targetStatus === ApplicationStatus.SHORTLISTED) {
       notificationType = NotificationType.APPLICATION_SHORTLISTED;
       notificationTitle = 'Application Shortlisted';
       notificationMessage = `Your application for ${updatedApplication.property.title} has been shortlisted`;
       recipientId = application.tenantId;
-    } else if (dto.status === ApplicationStatus.REJECTED) {
+    } else if (targetStatus === ApplicationStatus.REJECTED) {
       notificationType = NotificationType.APPLICATION_REJECTED;
       notificationTitle = 'Application Rejected';
       notificationMessage = `Your application for ${updatedApplication.property.title} has been rejected`;
       recipientId = application.tenantId;
-    } else if (dto.status === ApplicationStatus.WITHDRAWN) {
+    } else if (targetStatus === ApplicationStatus.WITHDRAWN) {
       notificationType = NotificationType.APPLICATION_WITHDRAWN;
       notificationTitle = 'Application Withdrawn';
       notificationMessage = `An application for your property ${updatedApplication.property.title} has been withdrawn`;
@@ -532,6 +566,10 @@ export class ApplicationsService {
         data: { status: PropertyStatus.PUBLISHED },
       });
       return { promoted: false, reason: 'No waitlisted applicants' };
+    }
+
+    if (!ApplicationStateMachine.canTransition(nextApplicant.status, ApplicationStatus.SELECTED, 'SYSTEM')) {
+      throw new BadRequestException(`Cannot promote an application in ${nextApplicant.status} status`);
     }
 
     // Set new payment deadline and promote
