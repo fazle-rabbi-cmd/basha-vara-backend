@@ -175,9 +175,9 @@ export class ProfileCompletionService {
     }
 
     // Documents (Government ID and Proof of Income)
-    const documentTypes = user.userDocuments?.map((d: any) => d.documentType) || [];
-    const hasGovernmentId = documentTypes.includes('ID');
-    const hasProofOfIncome = documentTypes.includes('INCOME');
+    const documentTypes = user.userDocuments?.map((d: any) => d.documentType.toLowerCase()) || [];
+    const hasGovernmentId = documentTypes.includes('id');
+    const hasProofOfIncome = documentTypes.includes('income');
 
     if (hasGovernmentId) completed.push('Government ID');
     else missing.push('Government ID');
