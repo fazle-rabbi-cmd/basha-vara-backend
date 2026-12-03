@@ -221,6 +221,14 @@ export class UsersService {
   }
 
   async updateTenantProfile(userId: string, dto: UpdateTenantProfileDto) {
+    // Update user's homeDistrict if provided
+    if (dto.homeDistrict !== undefined) {
+      await this.prisma.user.update({
+        where: { id: userId },
+        data: { homeDistrict: dto.homeDistrict.trim() },
+      });
+    }
+
     const tenantProfile = await this.prisma.tenantProfile.upsert({
       where: { userId },
       create: {
