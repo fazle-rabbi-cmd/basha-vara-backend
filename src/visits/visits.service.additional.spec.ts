@@ -227,10 +227,28 @@ describe('VisitsService - Additional Tests', () => {
           tenant: {
             id: 'tenant-1',
             fullName: 'Test Tenant',
-            email: 'tenant@test.com',
-            phone: '01712345678',
             avatarUrl: null,
-            tenantProfile: null,
+            homeDistrict: 'Feni',
+            tenantProfile: {
+              shareProfileWithVisitLandlords: false,
+              occupation: 'Teacher',
+              maritalStatus: 'MARRIED',
+              householdSize: 3,
+              hasChildren: true,
+              childrenCount: 1,
+              youngestChildAge: 4,
+              oldestChildAge: 4,
+              hasPets: false,
+              petType: null,
+              smokingStatus: 'NON_SMOKER',
+              returnTimePreference: '22:30',
+              gender: 'OTHER',
+              religion: 'Private',
+              nationality: 'Private',
+              budgetMin: null,
+              budgetMax: null,
+              bio: null,
+            },
           },
           property: {
             id: 'prop-1',
@@ -248,7 +266,17 @@ describe('VisitsService - Additional Tests', () => {
 
       const result = await service.findLandlordVisits('landlord-1');
 
-      expect(result).toEqual(mockVisits);
+      expect(result[0].tenant.tenantProfile).toMatchObject({
+        occupation: 'Teacher',
+        householdSize: 3,
+        hasPets: false,
+        smokingStatus: 'NON_SMOKER',
+        fullProfileShared: false,
+      });
+      expect(result[0].tenant.tenantProfile).not.toHaveProperty('religion');
+      expect(result[0].tenant.tenantProfile).not.toHaveProperty('nationality');
+      expect(result[0].tenant).not.toHaveProperty('email');
+      expect(result[0].tenant).not.toHaveProperty('phone');
       expect(prisma.visitRequest.findMany).toHaveBeenCalledWith({
         where: {
           property: {
@@ -261,10 +289,30 @@ describe('VisitsService - Additional Tests', () => {
             select: {
               id: true,
               fullName: true,
-              email: true,
-              phone: true,
               avatarUrl: true,
-              tenantProfile: true,
+              homeDistrict: true,
+              tenantProfile: {
+                select: {
+                  shareProfileWithVisitLandlords: true,
+                  occupation: true,
+                  maritalStatus: true,
+                  householdSize: true,
+                  hasChildren: true,
+                  childrenCount: true,
+                  youngestChildAge: true,
+                  oldestChildAge: true,
+                  hasPets: true,
+                  petType: true,
+                  smokingStatus: true,
+                  returnTimePreference: true,
+                  gender: true,
+                  religion: true,
+                  nationality: true,
+                  budgetMin: true,
+                  budgetMax: true,
+                  bio: true,
+                },
+              },
             },
           },
           property: {
@@ -280,6 +328,91 @@ describe('VisitsService - Additional Tests', () => {
           },
         },
       });
+    });
+
+    it('includes additional profile details only for an opted-in active visit', async () => {
+      prisma.visitRequest.findMany.mockResolvedValue([{
+        id: 'visit-2',
+        status: 'REQUESTED',
+        tenant: {
+          id: 'tenant-2',
+          fullName: 'Tenant Two',
+          homeDistrict: 'Feni',
+          tenantProfile: {
+            shareProfileWithVisitLandlords: true,
+            occupation: 'Teacher',
+            maritalStatus: 'MARRIED',
+            householdSize: 3,
+            hasChildren: true,
+            childrenCount: 1,
+            youngestChildAge: 4,
+            oldestChildAge: 4,
+            hasPets: false,
+            petType: null,
+            smokingStatus: 'NON_SMOKER',
+            returnTimePreference: '22:30',
+            gender: 'OTHER',
+            religion: 'Private',
+            nationality: 'Private',
+            budgetMin: null,
+            budgetMax: null,
+            bio: null,
+          },
+        },
+      }]);
+
+      const [visit] = await service.findLandlordVisits('landlord-1');
+
+      expect(visit.tenant.tenantProfile).toMatchObject({
+        fullProfileShared: true,
+        maritalStatus: 'MARRIED',
+        hasChildren: true,
+        childrenCount: 1,
+        youngestChildAge: 4,
+        oldestChildAge: 4,
+        returnTimePreference: '22:30',
+        gender: 'OTHER',
+        religion: 'Private',
+        nationality: 'Private',
+        homeDistrict: 'Feni',
+      });
+    });
+
+    it('never includes opted-in full profile details for terminal visits', async () => {
+      prisma.visitRequest.findMany.mockResolvedValue([{
+        id: 'visit-3',
+        status: 'COMPLETED',
+        tenant: {
+          id: 'tenant-3',
+          fullName: 'Tenant Three',
+          tenantProfile: {
+            shareProfileWithVisitLandlords: true,
+            occupation: 'Teacher',
+            maritalStatus: 'MARRIED',
+            householdSize: 3,
+            hasChildren: true,
+            childrenCount: 1,
+            youngestChildAge: 4,
+            oldestChildAge: 4,
+            hasPets: false,
+            petType: null,
+            smokingStatus: 'NON_SMOKER',
+            returnTimePreference: '22:30',
+            gender: 'OTHER',
+            religion: 'Private',
+            nationality: 'Private',
+            budgetMin: null,
+            budgetMax: null,
+            bio: null,
+          },
+        },
+      }]);
+
+      const [visit] = await service.findLandlordVisits('landlord-1');
+
+      expect(visit.tenant.tenantProfile.fullProfileShared).toBe(false);
+      expect(visit.tenant.tenantProfile).not.toHaveProperty('religion');
+      expect(visit.tenant.tenantProfile).not.toHaveProperty('homeDistrict');
     });
   });
 

@@ -1634,7 +1634,7 @@ export class VisitsService {
   }
 
   async findLandlordVisits(landlordId: string) {
-    return this.prisma.visitRequest.findMany({
+    const visits = await this.prisma.visitRequest.findMany({
       where: {
         property: { landlordId },
       },
@@ -1644,10 +1644,30 @@ export class VisitsService {
           select: {
             id: true,
             fullName: true,
-            email: true,
-            phone: true,
             avatarUrl: true,
-            tenantProfile: true,
+            homeDistrict: true,
+            tenantProfile: {
+              select: {
+                shareProfileWithVisitLandlords: true,
+                occupation: true,
+                maritalStatus: true,
+                householdSize: true,
+                hasChildren: true,
+                childrenCount: true,
+                youngestChildAge: true,
+                oldestChildAge: true,
+                hasPets: true,
+                petType: true,
+                smokingStatus: true,
+                returnTimePreference: true,
+                gender: true,
+                religion: true,
+                nationality: true,
+                budgetMin: true,
+                budgetMax: true,
+                bio: true,
+              },
+            },
           },
         },
         property: {
@@ -1662,6 +1682,57 @@ export class VisitsService {
           },
         },
       },
+    });
+
+    return visits.map((visit) => {
+      const profile = visit.tenant?.tenantProfile;
+      if (!profile) return visit;
+
+      const activeVisitStatuses: VisitStatus[] = [
+        VisitStatus.PENDING,
+        VisitStatus.REQUESTED,
+        VisitStatus.ACCEPTED,
+        VisitStatus.CONFIRMED,
+        VisitStatus.RESCHEDULE_PROPOSED,
+      ];
+      const isActiveVisit = activeVisitStatuses.includes(visit.status);
+      const fullProfileShared = profile.shareProfileWithVisitLandlords && isActiveVisit;
+      const {
+        shareProfileWithVisitLandlords: _sharingEnabled,
+        maritalStatus,
+        hasChildren,
+        childrenCount,
+        youngestChildAge,
+        oldestChildAge,
+        returnTimePreference,
+        gender,
+        religion,
+        nationality,
+        ...rentalSummary
+      } = profile;
+
+      return {
+        ...visit,
+        tenant: {
+          ...visit.tenant,
+          tenantProfile: {
+            ...rentalSummary,
+            fullProfileShared,
+            ...(fullProfileShared && {
+              maritalStatus,
+              hasChildren,
+              childrenCount,
+              youngestChildAge,
+              oldestChildAge,
+              returnTimePreference,
+              gender,
+              religion,
+              nationality,
+              homeDistrict: visit.tenant.homeDistrict,
+            }),
+          },
+        },
+      };
     });
   }
 
