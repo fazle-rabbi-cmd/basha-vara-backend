@@ -69,6 +69,13 @@ export class PropertiesController {
     return this.propertiesService.getLocationSuggestions(query);
   }
 
+  @Get('quick-filter-facets')
+  @ApiOperation({ summary: 'Get popular filters from published property listings' })
+  @ApiResponse({ status: 200, description: 'Available published property types and popular areas with counts' })
+  async getQuickFilterFacets() {
+    return this.propertiesService.getQuickFilterFacets();
+  }
+
   @Post('amenities/custom')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('LANDLORD', 'ADMIN', 'SUPER_ADMIN')

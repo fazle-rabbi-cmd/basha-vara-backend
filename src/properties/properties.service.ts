@@ -781,6 +781,39 @@ export class PropertiesService {
     });
   }
 
+  async getQuickFilterFacets() {
+    const [propertyTypes, areas] = await Promise.all([
+      this.prisma.property.groupBy({
+        by: ['propertyType'],
+        where: { status: PropertyStatus.PUBLISHED },
+        _count: { _all: true },
+        orderBy: [{ _count: { id: 'desc' } }, { propertyType: 'asc' }],
+        take: 5,
+      }),
+      this.prisma.property.groupBy({
+        by: ['area'],
+        where: {
+          status: PropertyStatus.PUBLISHED,
+          area: { not: '' },
+        },
+        _count: { _all: true },
+        orderBy: [{ _count: { id: 'desc' } }, { area: 'asc' }],
+        take: 8,
+      }),
+    ]);
+
+    return {
+      propertyTypes: propertyTypes.map((facet) => ({
+        value: facet.propertyType.toLowerCase(),
+        count: facet._count._all,
+      })),
+      areas: areas.map((facet) => ({
+        value: facet.area,
+        count: facet._count._all,
+      })),
+    };
+  }
+
   async createCustomAmenity(userId: string, dto: CreateCustomAmenityDto) {
     const slug = dto.name
       .toLowerCase()

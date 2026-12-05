@@ -18,6 +18,7 @@ describe('PropertiesService - Search & Filter Tests', () => {
         count: vi.fn(),
         findMany: vi.fn(),
         findUnique: vi.fn(),
+        groupBy: vi.fn(),
         create: vi.fn(),
         update: vi.fn(),
         delete: vi.fn(),
@@ -574,6 +575,42 @@ describe('PropertiesService - Search & Filter Tests', () => {
         query: 'd',
       } as any)).resolves.toEqual([]);
       expect(prisma.property.findMany).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('getQuickFilterFacets', () => {
+    it('returns live published property types and popular areas with counts', async () => {
+      prisma.property.groupBy
+        .mockResolvedValueOnce([
+          { propertyType: 'APARTMENT', _count: { _all: 12 } },
+          { propertyType: 'FLAT', _count: { _all: 8 } },
+        ])
+        .mockResolvedValueOnce([
+          { area: 'Gulshan', _count: { _all: 9 } },
+          { area: 'Feni Sadar', _count: { _all: 4 } },
+        ]);
+
+      await expect(service.getQuickFilterFacets()).resolves.toEqual({
+        propertyTypes: [
+          { value: 'apartment', count: 12 },
+          { value: 'flat', count: 8 },
+        ],
+        areas: [
+          { value: 'Gulshan', count: 9 },
+          { value: 'Feni Sadar', count: 4 },
+        ],
+      });
+
+      expect(prisma.property.groupBy).toHaveBeenNthCalledWith(1, expect.objectContaining({
+        by: ['propertyType'],
+        where: { status: 'PUBLISHED' },
+        take: 5,
+      }));
+      expect(prisma.property.groupBy).toHaveBeenNthCalledWith(2, expect.objectContaining({
+        by: ['area'],
+        where: { status: 'PUBLISHED', area: { not: '' } },
+        take: 8,
+      }));
     });
   });
 
