@@ -19,6 +19,7 @@ import {
   ConfirmVideoCallDto,
   ReportLandlordNoShowDto,
 } from './dto/index.js';
+import { LandlordVisitQueryDto } from './dto/landlord-visit-query.dto.js';
 import { VisitStatus, NotificationType, UserStatus, Prisma, VerificationBadgeType } from '@prisma/client';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { NotificationEmailQueueService } from '../email/notification-email-queue.service.js';
@@ -1633,11 +1634,47 @@ export class VisitsService {
     });
   }
 
-  async findLandlordVisits(landlordId: string) {
-    const visits = await this.prisma.visitRequest.findMany({
-      where: {
-        property: { landlordId },
+  async findLandlordVisits(landlordId: string, query: LandlordVisitQueryDto = new LandlordVisitQueryDto()) {
+    const page = Math.max(1, Number(query.page) || 1);
+    const pageSize = Math.min(100, Math.max(1, Number(query.pageSize) || 25));
+    const where: Prisma.VisitRequestWhereInput = {
+      property: {
+        landlordId,
+        ...(query.propertyId && { id: query.propertyId }),
       },
+    };
+
+    if (query.status) {
+      const statuses: Record<NonNullable<LandlordVisitQueryDto['status']>, VisitStatus[]> = {
+        pending: [VisitStatus.PENDING, VisitStatus.REQUESTED, VisitStatus.RESCHEDULE_PROPOSED],
+        accepted: [VisitStatus.ACCEPTED, VisitStatus.CONFIRMED],
+        declined: [VisitStatus.DECLINED],
+        completed: [VisitStatus.COMPLETED],
+        cancelled: [VisitStatus.CANCELLED],
+        expired: [VisitStatus.EXPIRED],
+      };
+      where.status = { in: statuses[query.status] };
+    }
+
+    const search = query.search?.trim();
+    if (search) {
+      where.AND = [
+        {
+          OR: [
+            { tenant: { is: { fullName: { contains: search, mode: 'insensitive' } } } },
+            { property: { is: { title: { contains: search, mode: 'insensitive' } } } },
+            { property: { is: { area: { contains: search, mode: 'insensitive' } } } },
+          ],
+        },
+      ];
+    }
+
+    const [total, visits] = await Promise.all([
+      this.prisma.visitRequest.count({ where }),
+      this.prisma.visitRequest.findMany({
+        where,
+        skip: (page - 1) * pageSize,
+        take: pageSize,
       orderBy: { createdAt: 'desc' },
       include: {
         tenant: {
@@ -1682,9 +1719,10 @@ export class VisitsService {
           },
         },
       },
-    });
+      }),
+    ]);
 
-    return visits.map((visit) => {
+    const data = visits.map((visit) => {
       const profile = visit.tenant?.tenantProfile;
       if (!profile) return visit;
 
@@ -1734,6 +1772,14 @@ export class VisitsService {
         },
       };
     });
+
+    return {
+      data,
+      page,
+      pageSize,
+      total,
+      totalPages: Math.ceil(total / pageSize),
+    };
   }
 
   async updateStatus(

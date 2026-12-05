@@ -9,6 +9,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { CreateRentalApplicationDto } from './dto/create-application.dto.js';
 import { UpdateRentalApplicationDto } from './dto/update-application.dto.js';
 import { UpdateApplicationStatusDto } from './dto/update-application-status.dto.js';
+import { LandlordApplicationQueryDto } from './dto/landlord-application-query.dto.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { NotificationEmailQueueService } from '../email/notification-email-queue.service.js';
 import { NotificationDigestService } from '../email/notification-digest.service.js';
@@ -282,40 +283,79 @@ export class ApplicationsService {
     });
   }
 
-  async findLandlordApplications(landlordId: string, propertyId?: string) {
-    return this.prisma.rentalApplication.findMany({
-      where: {
-        property: {
-          landlordId,
-          ...(propertyId && { id: propertyId }),
-        },
+  async findLandlordApplications(landlordId: string, query: LandlordApplicationQueryDto | string = new LandlordApplicationQueryDto()) {
+    const normalizedQuery: LandlordApplicationQueryDto = typeof query === 'string'
+      ? Object.assign(new LandlordApplicationQueryDto(), { propertyId: query })
+      : query;
+    const page = Math.max(1, Number(normalizedQuery.page) || 1);
+    const pageSize = Math.min(100, Math.max(1, Number(normalizedQuery.pageSize) || 25));
+    const statuses: Record<NonNullable<LandlordApplicationQueryDto['status']>, ApplicationStatus[]> = {
+      submitted: [ApplicationStatus.SUBMITTED],
+      under_review: [ApplicationStatus.UNDER_REVIEW],
+      shortlisted: [ApplicationStatus.SHORTLISTED],
+      selected: [ApplicationStatus.SELECTED],
+      rejected: [ApplicationStatus.REJECTED],
+      withdrawn: [ApplicationStatus.WITHDRAWN],
+    };
+    const where: Prisma.RentalApplicationWhereInput = {
+      property: {
+        landlordId,
+        ...(normalizedQuery.propertyId && { id: normalizedQuery.propertyId }),
       },
-      orderBy: { createdAt: 'desc' },
-      include: {
-        tenant: {
-          select: {
-            id: true,
-            fullName: true,
-            email: true,
-            phone: true,
-            avatarUrl: true,
-            tenantProfile: true,
+      ...(normalizedQuery.status && { status: { in: statuses[normalizedQuery.status] } }),
+    };
+
+    const search = normalizedQuery.search?.trim();
+    if (search) {
+      where.AND = [{ OR: [
+        { tenant: { is: { fullName: { contains: search, mode: 'insensitive' } } } },
+        { tenant: { is: { email: { contains: search, mode: 'insensitive' } } } },
+        { property: { is: { title: { contains: search, mode: 'insensitive' } } } },
+        { property: { is: { area: { contains: search, mode: 'insensitive' } } } },
+      ] }];
+    }
+
+    const [total, applications] = await Promise.all([
+      this.prisma.rentalApplication.count({ where }),
+      this.prisma.rentalApplication.findMany({
+        where,
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+        orderBy: { createdAt: 'desc' },
+        include: {
+          tenant: {
+            select: {
+              id: true,
+              fullName: true,
+              email: true,
+              phone: true,
+              avatarUrl: true,
+              tenantProfile: true,
+            },
+          },
+          property: {
+            select: {
+              id: true,
+              title: true,
+              addressLine: true,
+              area: true,
+              city: true,
+              rentAmount: true,
+              status: true,
+              photos: { take: 1 },
+            },
           },
         },
-        property: {
-          select: {
-            id: true,
-            title: true,
-            addressLine: true,
-            area: true,
-            city: true,
-            rentAmount: true,
-            status: true,
-            photos: { take: 1 },
-          },
-        },
-      },
-    });
+      }),
+    ]);
+
+    return {
+      data: applications,
+      page,
+      pageSize,
+      total,
+      totalPages: Math.ceil(total / pageSize),
+    };
   }
 
   async updateStatus(

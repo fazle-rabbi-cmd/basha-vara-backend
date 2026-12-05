@@ -14,6 +14,7 @@ import { ApplicationsService } from './applications.service.js';
 import { CreateRentalApplicationDto } from './dto/create-application.dto.js';
 import { UpdateRentalApplicationDto } from './dto/update-application.dto.js';
 import { UpdateApplicationStatusDto } from './dto/update-application-status.dto.js';
+import { LandlordApplicationQueryDto } from './dto/landlord-application-query.dto.js';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../common/guards/roles.guard.js';
 import { PermissionsGuard } from '../common/guards/permissions.guard.js';
@@ -91,9 +92,9 @@ export class LandlordApplicationsController {
   @ApiResponse({ status: 200, description: 'List of applicants with tenant profile details' })
   async getLandlordApplications(
     @CurrentUser('id') landlordId: string,
-    @Query('propertyId') propertyId?: string,
+    @Query() query: LandlordApplicationQueryDto,
   ) {
-    return this.applicationsService.findLandlordApplications(landlordId, propertyId);
+    return this.applicationsService.findLandlordApplications(landlordId, query);
   }
 }
 

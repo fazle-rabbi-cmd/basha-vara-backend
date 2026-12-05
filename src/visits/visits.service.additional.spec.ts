@@ -263,26 +263,30 @@ describe('VisitsService - Additional Tests', () => {
       ];
 
       prisma.visitRequest.findMany.mockResolvedValue(mockVisits);
+      prisma.visitRequest.count.mockResolvedValue(1);
 
       const result = await service.findLandlordVisits('landlord-1');
 
-      expect(result[0].tenant.tenantProfile).toMatchObject({
+      expect(result.data[0].tenant.tenantProfile).toMatchObject({
         occupation: 'Teacher',
         householdSize: 3,
         hasPets: false,
         smokingStatus: 'NON_SMOKER',
         fullProfileShared: false,
       });
-      expect(result[0].tenant.tenantProfile).not.toHaveProperty('religion');
-      expect(result[0].tenant.tenantProfile).not.toHaveProperty('nationality');
-      expect(result[0].tenant).not.toHaveProperty('email');
-      expect(result[0].tenant).not.toHaveProperty('phone');
+      expect(result.data[0].tenant.tenantProfile).not.toHaveProperty('religion');
+      expect(result.data[0].tenant.tenantProfile).not.toHaveProperty('nationality');
+      expect(result.data[0].tenant).not.toHaveProperty('email');
+      expect(result.data[0].tenant).not.toHaveProperty('phone');
+      expect(result).toMatchObject({ page: 1, pageSize: 25, total: 1, totalPages: 1 });
       expect(prisma.visitRequest.findMany).toHaveBeenCalledWith({
         where: {
           property: {
             landlordId: 'landlord-1',
           },
         },
+        skip: 0,
+        take: 25,
         orderBy: { createdAt: 'desc' },
         include: {
           tenant: {
@@ -331,6 +335,7 @@ describe('VisitsService - Additional Tests', () => {
     });
 
     it('includes additional profile details only for an opted-in active visit', async () => {
+      prisma.visitRequest.count.mockResolvedValue(1);
       prisma.visitRequest.findMany.mockResolvedValue([{
         id: 'visit-2',
         status: 'REQUESTED',
@@ -361,7 +366,7 @@ describe('VisitsService - Additional Tests', () => {
         },
       }]);
 
-      const [visit] = await service.findLandlordVisits('landlord-1');
+      const { data: [visit] } = await service.findLandlordVisits('landlord-1');
 
       expect(visit.tenant.tenantProfile).toMatchObject({
         fullProfileShared: true,
@@ -379,6 +384,7 @@ describe('VisitsService - Additional Tests', () => {
     });
 
     it('never includes opted-in full profile details for terminal visits', async () => {
+      prisma.visitRequest.count.mockResolvedValue(1);
       prisma.visitRequest.findMany.mockResolvedValue([{
         id: 'visit-3',
         status: 'COMPLETED',
@@ -408,11 +414,38 @@ describe('VisitsService - Additional Tests', () => {
         },
       }]);
 
-      const [visit] = await service.findLandlordVisits('landlord-1');
+      const { data: [visit] } = await service.findLandlordVisits('landlord-1');
 
       expect(visit.tenant.tenantProfile.fullProfileShared).toBe(false);
       expect(visit.tenant.tenantProfile).not.toHaveProperty('religion');
       expect(visit.tenant.tenantProfile).not.toHaveProperty('homeDistrict');
+    });
+
+    it('applies status, search, and offset pagination before returning rows', async () => {
+      prisma.visitRequest.count.mockResolvedValue(31);
+      prisma.visitRequest.findMany.mockResolvedValue([]);
+
+      const result = await service.findLandlordVisits('landlord-1', {
+        page: 2,
+        pageSize: 10,
+        status: 'pending',
+        search: 'Feni',
+      });
+
+      expect(result).toMatchObject({ page: 2, pageSize: 10, total: 31, totalPages: 4 });
+      expect(prisma.visitRequest.count).toHaveBeenCalledWith({
+        where: expect.objectContaining({
+          property: { landlordId: 'landlord-1' },
+          status: { in: ['PENDING', 'REQUESTED', 'RESCHEDULE_PROPOSED'] },
+          AND: expect.arrayContaining([
+            expect.objectContaining({ OR: expect.any(Array) }),
+          ]),
+        }),
+      });
+      expect(prisma.visitRequest.findMany).toHaveBeenCalledWith(expect.objectContaining({
+        skip: 10,
+        take: 10,
+      }));
     });
   });
 
