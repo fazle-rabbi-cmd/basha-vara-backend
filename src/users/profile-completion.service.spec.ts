@@ -57,4 +57,30 @@ describe('ProfileCompletionService', () => {
       percentage: 22,
     });
   });
+
+  it('detects documents case-insensitively', async () => {
+    const prisma = {
+      user: {
+        findUnique: vi.fn().mockResolvedValue({
+          fullName: 'Tenant',
+          email: 'tenant@example.com',
+          phone: '01700000000',
+          avatarUrl: 'avatar.png',
+          roles: [{ role: { name: 'TENANT' } }],
+          tenantProfile: null,
+          userDocuments: [
+            { documentType: 'id' },
+            { documentType: 'income' },
+          ],
+        }),
+      },
+    };
+    const service = new ProfileCompletionService(prisma as any);
+
+    const result = await service.calculateProfileCompletion('tenant-id');
+    expect(result.completed).toContain('Government ID');
+    expect(result.completed).toContain('Proof of Income');
+    expect(result.missing).not.toContain('Government ID');
+    expect(result.missing).not.toContain('Proof of Income');
+  });
 });

@@ -1,6 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsDate, IsEnum, IsNumber, IsOptional, IsString, Min } from 'class-validator';
+import { IsDate, IsEnum, IsNumber, IsOptional, IsString, Min, Max } from 'class-validator';
 import { VisitType } from './create-visit-request.dto.js';
 
 export class UpdateVisitRequestDto {
@@ -37,6 +37,7 @@ export class UpdateVisitRequestDto {
   @Type(() => Number)
   @IsNumber()
   @Min(1)
+  @Max(10)
   guestCount?: number;
 
   @ApiPropertyOptional({

@@ -19,6 +19,7 @@ import { PropertyQueryDto } from './dto/property-query.dto.js';
 import { CreatePropertyDto } from './dto/create-property.dto.js';
 import { UpdatePropertyDto } from './dto/update-property.dto.js';
 import { CreateCustomAmenityDto } from './dto/create-custom-amenity.dto.js';
+import { LocationSuggestionQueryDto } from './dto/location-suggestion-query.dto.js';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../common/guards/roles.guard.js';
 import { PermissionsGuard } from '../common/guards/permissions.guard.js';
@@ -59,6 +60,20 @@ export class PropertiesController {
   @ApiResponse({ status: 200, description: 'List of all amenities' })
   async getAmenities() {
     return this.propertiesService.getAmenities();
+  }
+
+  @Get('location-suggestions')
+  @ApiOperation({ summary: 'Suggest locations found in published property listings' })
+  @ApiResponse({ status: 200, description: 'Matching district, city, or area suggestions' })
+  async getLocationSuggestions(@Query() query: LocationSuggestionQueryDto) {
+    return this.propertiesService.getLocationSuggestions(query);
+  }
+
+  @Get('quick-filter-facets')
+  @ApiOperation({ summary: 'Get popular filters from published property listings' })
+  @ApiResponse({ status: 200, description: 'Available published property types and popular areas with counts' })
+  async getQuickFilterFacets() {
+    return this.propertiesService.getQuickFilterFacets();
   }
 
   @Post('amenities/custom')

@@ -21,6 +21,7 @@ import { UpdateUserDto } from './dto/update-user.dto.js';
 import { UpdateTenantProfileDto } from './dto/update-tenant-profile.dto.js';
 import { UpdateLandlordProfileDto } from './dto/update-landlord-profile.dto.js';
 import { UpdateContactPrivacyDto } from './dto/update-contact-privacy.dto.js';
+import { UpdateLocationPreferenceDto } from './dto/update-location-preference.dto.js';
 import { ProfileCompletionService } from './profile-completion.service.js';
 import { SystemPermission } from '@prisma/client';
 
@@ -114,5 +115,23 @@ export class UsersController {
   @ApiResponse({ status: 200, description: 'Profile completion percentage retrieved successfully' })
   async getProfileCompletion(@CurrentUser('id') userId: string) {
     return this.profileCompletionService.calculateProfileCompletion(userId);
+  }
+
+  @Get('me/location-preference')
+  @ApiOperation({ summary: 'Get user location preferences' })
+  @ApiResponse({ status: 200, description: 'Location preferences retrieved successfully' })
+  async getLocationPreference(@CurrentUser('id') userId: string) {
+    return this.usersService.getLocationPreference(userId);
+  }
+
+  @Patch('me/location-preference')
+  @RequirePermissions(SystemPermission.USER_UPDATE_OWN)
+  @ApiOperation({ summary: 'Update user location preferences' })
+  @ApiResponse({ status: 200, description: 'Location preferences updated successfully' })
+  async updateLocationPreference(
+    @CurrentUser('id') userId: string,
+    @Body() dto: UpdateLocationPreferenceDto,
+  ) {
+    return this.usersService.updateLocationPreference(userId, dto);
   }
 }

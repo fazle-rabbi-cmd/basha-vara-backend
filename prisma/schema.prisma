@@ -54,6 +54,7 @@ model User {
   rentPaymentsAcknowledged    RentPayment[]          @relation("RentPaymentAcknowledger")
   trustScoreHistory           TrustScoreHistory[]    @relation("TrustScoreHistory")
   notificationPreferences     NotificationPreference[] @relation("NotificationPreferences")
+  locationPreference          UserLocationPreference?
 
   @@index([email])
   @@index([status])
@@ -1010,4 +1011,19 @@ model NotificationPreference {
   @@index([userId])
   @@index([notificationType])
   @@map("notification_preferences")
+}
+
+model UserLocationPreference {
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String   @unique @db.Uuid
+  city          String?
+  district      String?
+  preferredAreas String?
+  locationEnabled Boolean @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_location_preferences")
 }

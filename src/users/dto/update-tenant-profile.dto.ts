@@ -100,4 +100,9 @@ export class UpdateTenantProfileDto {
   @IsOptional()
   @IsString()
   bio?: string;
+
+  @ApiPropertyOptional({ example: 'Dhaka', description: 'Home district of the tenant' })
+  @IsOptional()
+  @IsString()
+  homeDistrict?: string;
 }

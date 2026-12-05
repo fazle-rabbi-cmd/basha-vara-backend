@@ -333,6 +333,21 @@ describe('ApplicationsService', () => {
       ).rejects.toThrow('only withdraw');
     });
 
+    it('rejects selecting an application after it was rejected', async () => {
+      prisma.rentalApplication.findUnique.mockResolvedValue({
+        ...mockApplication,
+        status: ApplicationStatus.REJECTED,
+      });
+
+      await expect(
+        service.updateStatus('app-1', 'landlord-1', ['LANDLORD'], {
+          status: ApplicationStatus.SELECTED,
+        } as any),
+      ).rejects.toThrow('Invalid application status transition');
+      expect(prisma.rentalApplication.update).not.toHaveBeenCalled();
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
     it('admin can update status with notification', async () => {
       prisma.rentalApplication.findUnique.mockResolvedValue(mockApplication);
       prisma.rentalApplication.update.mockResolvedValue({
@@ -491,6 +506,19 @@ describe('ApplicationsService', () => {
           'APPLICATION_SELECTED',
           expect.any(Object),
         );
+      });
+
+      it('routes legacy ACCEPTED requests through the selected workflow', async () => {
+        prisma.rentalApplication.findUnique.mockResolvedValue(mockApplication);
+        const tx = setupSelectedTx();
+
+        const result = await service.updateStatus('app-1', 'landlord-1', ['LANDLORD'], {
+          status: ApplicationStatus.ACCEPTED,
+        } as any);
+
+        expect(result.status).toBe(ApplicationStatus.SELECTED);
+        expect(prisma.$transaction).toHaveBeenCalledOnce();
+        expect(tx.rentalApplication.updateMany).toHaveBeenCalled();
       });
 
       it('notifies waitlisted applicants', async () => {

@@ -3,6 +3,7 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma, PropertyStatus, AmenityCategory } from '@prisma/client';
@@ -11,9 +12,31 @@ import { CreatePropertyDto } from './dto/create-property.dto.js';
 import { UpdatePropertyDto } from './dto/update-property.dto.js';
 import { PropertyQueryDto } from './dto/property-query.dto.js';
 import { CreateCustomAmenityDto } from './dto/create-custom-amenity.dto.js';
+import { LocationSuggestionQueryDto } from './dto/location-suggestion-query.dto.js';
+
+export interface LocationSuggestion {
+  value: string;
+  context: string;
+}
+
+interface PhotonLocationProperties {
+  name?: string;
+  countrycode?: string;
+  city?: string;
+  district?: string;
+  county?: string;
+  state?: string;
+  osm_key?: string;
+  osm_value?: string;
+  type?: string;
+  extra?: { admin_level?: string };
+}
 
 @Injectable()
 export class PropertiesService {
+  private readonly logger = new Logger(PropertiesService.name);
+  private readonly locationSuggestionCache = new Map<string, { expiresAt: number; values: LocationSuggestion[] }>();
+
   constructor(private prisma: PrismaService) {}
 
   private validateCoordinatePair(lat?: number, lng?: number) {
@@ -42,6 +65,10 @@ export class PropertiesService {
 
     if (query.city) {
       where.city = { contains: query.city.trim(), mode: 'insensitive' };
+    }
+
+    if (query.district) {
+      where.district = { contains: query.district.trim(), mode: 'insensitive' };
     }
 
     if (query.propertyType) {
@@ -80,18 +107,29 @@ export class PropertiesService {
       ];
     }
 
-    if (query.amenities && query.amenities.length > 0) {
-      where.AND = query.amenities.map((amenity) => {
-        const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(amenity);
-        return {
-        amenities: {
-          some: {
-            amenity: isUuid ? { id: amenity } : { slug: amenity },
-          },
-        },
-        };
+    const additionalConditions: Prisma.PropertyWhereInput[] = [];
+    if (query.areas?.length) {
+      additionalConditions.push({
+        OR: query.areas.map((area) => ({
+          area: { contains: area.trim(), mode: 'insensitive' },
+        })),
       });
     }
+
+    if (query.amenities && query.amenities.length > 0) {
+      additionalConditions.push(...query.amenities.map((amenity) => {
+        const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(amenity);
+        return {
+          amenities: {
+            some: {
+              amenity: isUuid ? { id: amenity } : { slug: amenity },
+            },
+          },
+        };
+      }));
+    }
+
+    if (additionalConditions.length) where.AND = additionalConditions;
 
     const sortField = query.sortBy || 'createdAt';
     const sortDirection = query.sortOrder || 'desc';
@@ -139,6 +177,159 @@ export class PropertiesService {
       limit,
       totalPages: Math.ceil(total / limit),
     };
+  }
+
+  async getLocationSuggestions({ level, query, district, city }: LocationSuggestionQueryDto) {
+    const search = query.trim();
+    if (search.length < 2) return [];
+
+    const cacheKey = [level, search, district || '', city || ''].map((part) => part.toLocaleLowerCase()).join('|');
+    const cached = this.locationSuggestionCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) return cached.values;
+
+    const [mapSuggestions, listingSuggestions] = await Promise.all([
+      this.getPhotonLocationSuggestions(level, search, district, city),
+      this.getListingLocationSuggestions(level, search, district, city),
+    ]);
+
+    const seen = new Set<string>();
+    const values = [...mapSuggestions, ...listingSuggestions].filter((suggestion) => {
+      const key = suggestion.value.trim().toLocaleLowerCase();
+      if (!key || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    }).slice(0, 8);
+
+    this.locationSuggestionCache.set(cacheKey, { expiresAt: Date.now() + 10 * 60 * 1000, values });
+    if (this.locationSuggestionCache.size > 500) {
+      const oldestKey = this.locationSuggestionCache.keys().next().value;
+      if (oldestKey) this.locationSuggestionCache.delete(oldestKey);
+    }
+
+    return values;
+  }
+
+  private async getListingLocationSuggestions(
+    level: LocationSuggestionQueryDto['level'],
+    search: string,
+    district?: string,
+    city?: string,
+  ): Promise<LocationSuggestion[]> {
+
+    const where: Prisma.PropertyWhereInput = { status: PropertyStatus.PUBLISHED };
+
+    if (level === 'district') {
+      where.district = { contains: search, mode: 'insensitive' };
+      const rows = await this.prisma.property.findMany({
+        where,
+        select: { district: true },
+        distinct: ['district'],
+        orderBy: { district: 'asc' },
+        take: 8,
+      });
+      return rows.map(({ district: value }) => ({ value, context: 'District' }));
+    }
+
+    if (district?.trim()) {
+      where.district = { contains: district.trim(), mode: 'insensitive' };
+    }
+
+    if (level === 'city') {
+      where.city = { contains: search, mode: 'insensitive' };
+      const rows = await this.prisma.property.findMany({
+        where,
+        select: { city: true, district: true },
+        distinct: ['city', 'district'],
+        orderBy: { city: 'asc' },
+        take: 8,
+      });
+      return rows.map(({ city: value, district: parent }) => ({ value, context: parent }));
+    }
+
+    if (city?.trim()) {
+      where.city = { contains: city.trim(), mode: 'insensitive' };
+    }
+    where.area = { contains: search, mode: 'insensitive' };
+    const rows = await this.prisma.property.findMany({
+      where,
+      select: { area: true, city: true, district: true },
+      distinct: ['area', 'city', 'district'],
+      orderBy: { area: 'asc' },
+      take: 8,
+    });
+    return rows.map(({ area: value, city: parent, district: region }) => ({
+      value,
+      context: [parent, region].filter(Boolean).join(', '),
+    }));
+  }
+
+  private async getPhotonLocationSuggestions(
+    level: LocationSuggestionQueryDto['level'],
+    query: string,
+    district?: string,
+    city?: string,
+  ): Promise<LocationSuggestion[]> {
+    try {
+      const endpoint = process.env.PHOTON_API_URL || 'https://photon.komoot.io/api/';
+      const url = new URL(endpoint);
+      const searchParts = [query];
+      if (level === 'city' && district) searchParts.push(district);
+      if (level === 'area' && city) searchParts.push(city);
+      if (level === 'area' && district) searchParts.push(district);
+      searchParts.push('Bangladesh');
+
+      url.searchParams.set('q', searchParts.join(', '));
+      url.searchParams.set('limit', '15');
+      url.searchParams.set('lang', 'en');
+      url.searchParams.set('bbox', '88.0,20.5,92.7,26.7');
+
+      const response = await fetch(url, {
+        headers: { Accept: 'application/json' },
+        signal: AbortSignal.timeout(3500),
+      });
+      if (!response.ok) throw new Error(`Photon returned ${response.status}`);
+
+      const payload = await response.json() as { features?: { properties?: PhotonLocationProperties }[] };
+      return (payload.features || []).flatMap(({ properties }) => {
+        if (!properties || properties.countrycode?.toUpperCase() !== 'BD' || !properties.name?.trim()) {
+          return [];
+        }
+
+        const name = properties.name.trim();
+        const osmKey = properties.osm_key?.toLowerCase();
+        const osmValue = properties.osm_value?.toLowerCase();
+        const value = level === 'district' ? name.replace(/\s+(district|zila|zilla)$/i, '').trim() : name;
+        if (!value.toLocaleLowerCase().includes(query.toLocaleLowerCase())) return [];
+
+        if (level === 'district') {
+          if (osmKey !== 'boundary' || osmValue !== 'administrative' || properties.extra?.admin_level !== '5') {
+            return [];
+          }
+          return [{ value, context: properties.state || 'Bangladesh' }];
+        }
+
+        if (level === 'city') {
+          const cityPlaceTypes = ['city', 'town', 'village', 'municipality'];
+          const parentDistrict = district?.trim().toLocaleLowerCase();
+          const parentFields = [properties.district, properties.county, properties.city, properties.name]
+            .filter(Boolean)
+            .map((field) => field!.toLocaleLowerCase());
+          const matchesDistrict = !parentDistrict || parentFields.some((field) =>
+            field === parentDistrict || field.startsWith(`${parentDistrict} `),
+          );
+          if (osmKey !== 'place' || !cityPlaceTypes.includes(osmValue || '') || !matchesDistrict) return [];
+          return [{ value, context: district || properties.state || 'Bangladesh' }];
+        }
+
+        const areaPlaceTypes = ['suburb', 'neighbourhood', 'quarter', 'locality'];
+        if (osmKey !== 'place' || !areaPlaceTypes.includes(osmValue || '')) return [];
+        if (city && properties.city?.toLocaleLowerCase() !== city.trim().toLocaleLowerCase()) return [];
+        return [{ value, context: [properties.city || city, district].filter(Boolean).join(', ') }];
+      });
+    } catch (error) {
+      this.logger.warn(`Photon location lookup failed; using published listings only: ${error instanceof Error ? error.message : 'unknown error'}`);
+      return [];
+    }
   }
 
   async findCompatibleProperties(tenantId: string, query: PropertyQueryDto) {
@@ -588,6 +779,39 @@ export class PropertiesService {
     return this.prisma.amenity.findMany({
       orderBy: [{ category: 'asc' }, { name: 'asc' }],
     });
+  }
+
+  async getQuickFilterFacets() {
+    const [propertyTypes, areas] = await Promise.all([
+      this.prisma.property.groupBy({
+        by: ['propertyType'],
+        where: { status: PropertyStatus.PUBLISHED },
+        _count: { _all: true },
+        orderBy: [{ _count: { id: 'desc' } }, { propertyType: 'asc' }],
+        take: 5,
+      }),
+      this.prisma.property.groupBy({
+        by: ['area'],
+        where: {
+          status: PropertyStatus.PUBLISHED,
+          area: { not: '' },
+        },
+        _count: { _all: true },
+        orderBy: [{ _count: { id: 'desc' } }, { area: 'asc' }],
+        take: 8,
+      }),
+    ]);
+
+    return {
+      propertyTypes: propertyTypes.map((facet) => ({
+        value: facet.propertyType.toLowerCase(),
+        count: facet._count._all,
+      })),
+      areas: areas.map((facet) => ({
+        value: facet.area,
+        count: facet._count._all,
+      })),
+    };
   }
 
   async createCustomAmenity(userId: string, dto: CreateCustomAmenityDto) {

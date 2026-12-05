@@ -5,6 +5,7 @@ import { NotificationType, ApplicationStatus, PropertyStatus } from '@prisma/cli
 import { PgBossService } from '../pg-boss/pg-boss.service.js';
 import { ApplicationsService } from './applications.service.js';
 import { WORKFLOW_CONFIG } from '../config/workflow.config.js';
+import { ApplicationStateMachine } from './domain/application-state-machine.js';
 
 @Injectable()
 export class ApplicationPaymentDeadlineWorker {
@@ -44,7 +45,11 @@ export class ApplicationPaymentDeadlineWorker {
       include: { property: true, tenant: true },
     });
 
-    if (!application || application.status !== ApplicationStatus.SELECTED) {
+    if (!application || !ApplicationStateMachine.canTransition(
+      application.status,
+      ApplicationStatus.EXPIRED,
+      'SYSTEM',
+    )) {
       this.logger.log(`Skipping payment deadline for application ${applicationId}: not SELECTED or not found`);
       return;
     }

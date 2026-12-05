@@ -20,6 +20,10 @@ describe('UsersService', () => {
     landlordProfile: {
       upsert: vi.fn(),
     },
+    userLocationPreference: {
+      findUnique: vi.fn(),
+      upsert: vi.fn(),
+    },
   };
 
   beforeEach(async () => {
@@ -235,6 +239,42 @@ describe('UsersService', () => {
       const result = await service.updateLandlordProfile(userId, dto);
 
       expect(result.businessName).toBe(dto.businessName);
+    });
+  });
+
+  describe('updateLocationPreference', () => {
+    it('trims saved locations and clears blank values', async () => {
+      mockPrismaService.userLocationPreference.upsert.mockResolvedValue({
+        userId: 'user-1',
+        city: 'Dhaka',
+        district: null,
+        preferredAreas: null,
+        locationEnabled: true,
+      });
+
+      await service.updateLocationPreference('user-1', {
+        city: ' Dhaka ',
+        district: '  ',
+        preferredAreas: '',
+        locationEnabled: true,
+      });
+
+      expect(mockPrismaService.userLocationPreference.upsert).toHaveBeenCalledWith({
+        where: { userId: 'user-1' },
+        create: {
+          userId: 'user-1',
+          city: 'Dhaka',
+          district: null,
+          preferredAreas: null,
+          locationEnabled: true,
+        },
+        update: {
+          city: 'Dhaka',
+          district: null,
+          preferredAreas: null,
+          locationEnabled: true,
+        },
+      });
     });
   });
 });
