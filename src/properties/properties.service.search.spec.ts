@@ -112,7 +112,10 @@ describe('PropertiesService - Search & Filter Tests', () => {
         total: 1,
         page: 1,
         limit: 12,
+        pageSize: 12,
         totalPages: 1,
+        hasNextPage: false,
+        hasPreviousPage: false,
       });
     });
 

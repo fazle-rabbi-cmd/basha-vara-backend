@@ -15,6 +15,7 @@ import { CreateRentalApplicationDto } from './dto/create-application.dto.js';
 import { UpdateRentalApplicationDto } from './dto/update-application.dto.js';
 import { UpdateApplicationStatusDto } from './dto/update-application-status.dto.js';
 import { LandlordApplicationQueryDto } from './dto/landlord-application-query.dto.js';
+import { TenantApplicationQueryDto } from './dto/tenant-application-query.dto.js';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../common/guards/roles.guard.js';
 import { PermissionsGuard } from '../common/guards/permissions.guard.js';
@@ -57,10 +58,13 @@ export class TenantApplicationsController {
 
   @Get()
   @Roles('TENANT', 'ADMIN', 'SUPER_ADMIN')
-  @ApiOperation({ summary: 'Get all rental applications submitted by current tenant' })
-  @ApiResponse({ status: 200, description: 'List of submitted tenant rental applications' })
-  async getMyApplications(@CurrentUser('id') tenantId: string) {
-    return this.applicationsService.findTenantApplications(tenantId);
+  @ApiOperation({ summary: 'Get paginated rental applications submitted by current tenant' })
+  @ApiResponse({ status: 200, description: 'Paginated list of submitted tenant rental applications' })
+  async getMyApplications(
+    @CurrentUser('id') tenantId: string,
+    @Query() query: TenantApplicationQueryDto,
+  ) {
+    return this.applicationsService.findTenantApplications(tenantId, query);
   }
 
   @Put(':id')

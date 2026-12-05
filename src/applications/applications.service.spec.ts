@@ -40,6 +40,7 @@ describe('ApplicationsService', () => {
     const mockPrisma = {
       property: { findUnique: vi.fn() },
       rentalApplication: {
+        count: vi.fn(),
         findFirst: vi.fn(),
         findUnique: vi.fn(),
         findMany: vi.fn(),
@@ -258,31 +259,39 @@ describe('ApplicationsService', () => {
   });
 
   describe('findTenantApplications / findLandlordApplications', () => {
-    it('returns tenant applications', async () => {
+    it('returns paginated tenant applications', async () => {
+      prisma.rentalApplication.count.mockResolvedValue(1);
       prisma.rentalApplication.findMany.mockResolvedValue([mockApplication]);
       const result = await service.findTenantApplications('tenant-1');
-      expect(result).toHaveLength(1);
+      expect(result.data).toHaveLength(1);
+      expect(result).toMatchObject({ total: 1, page: 1, limit: 10, totalPages: 1 });
       expect(prisma.rentalApplication.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { tenantId: 'tenant-1' } }),
+        expect.objectContaining({ where: { tenantId: 'tenant-1' }, skip: 0, take: 10 }),
       );
     });
 
     it('returns landlord applications filtered by property', async () => {
+      prisma.rentalApplication.count.mockResolvedValue(0);
       prisma.rentalApplication.findMany.mockResolvedValue([]);
       await service.findLandlordApplications('landlord-1', 'prop-1');
       expect(prisma.rentalApplication.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { property: { landlordId: 'landlord-1', id: 'prop-1' } },
+          skip: 0,
+          take: 25,
         }),
       );
     });
 
     it('returns landlord applications without property filter', async () => {
+      prisma.rentalApplication.count.mockResolvedValue(0);
       prisma.rentalApplication.findMany.mockResolvedValue([]);
       await service.findLandlordApplications('landlord-1');
       expect(prisma.rentalApplication.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { property: { landlordId: 'landlord-1' } },
+          skip: 0,
+          take: 25,
         }),
       );
     });

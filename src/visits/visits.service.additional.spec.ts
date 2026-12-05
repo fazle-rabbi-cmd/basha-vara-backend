@@ -175,13 +175,25 @@ describe('VisitsService - Additional Tests', () => {
         },
       ];
 
+      prisma.visitRequest.count.mockResolvedValue(1);
       prisma.visitRequest.findMany.mockResolvedValue(mockVisits);
 
       const result = await service.findTenantVisits('tenant-1');
 
-      expect(result).toEqual(mockVisits);
+      expect(result).toMatchObject({
+        data: mockVisits,
+        total: 1,
+        page: 1,
+        limit: 10,
+        pageSize: 10,
+        totalPages: 1,
+        hasNextPage: false,
+        hasPreviousPage: false,
+      });
       expect(prisma.visitRequest.findMany).toHaveBeenCalledWith({
         where: { tenantId: 'tenant-1' },
+        skip: 0,
+        take: 10,
         orderBy: { createdAt: 'desc' },
         include: {
           property: {

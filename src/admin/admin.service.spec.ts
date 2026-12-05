@@ -95,7 +95,8 @@ describe('AdminService', () => {
   });
 
   describe('getProperties', () => {
-    it('returns properties with counts', async () => {
+    it('returns paginated properties with counts', async () => {
+      prisma.property.count.mockResolvedValue(1);
       prisma.property.findMany.mockResolvedValue([{
         id: 'p1',
         title: 'Test',
@@ -105,15 +106,17 @@ describe('AdminService', () => {
 
       const result = await service.getProperties();
 
-      expect(result[0].applicationCount).toBe(2);
-      expect(result[0].visitCount).toBe(3);
-      expect(result[0].favouriteCount).toBe(4);
-      expect(result[0].amenities[0].id).toBe('a1');
+      expect(result.data[0].applicationCount).toBe(2);
+      expect(result.data[0].visitCount).toBe(3);
+      expect(result.data[0].favouriteCount).toBe(4);
+      expect(result.data[0].amenities[0].id).toBe('a1');
+      expect(result).toMatchObject({ total: 1, page: 1, limit: 20, totalPages: 1 });
     });
 
     it('filters by status and search', async () => {
+      prisma.property.count.mockResolvedValue(0);
       prisma.property.findMany.mockResolvedValue([]);
-      await service.getProperties({ status: PropertyStatus.PUBLISHED, search: ' dhan ' });
+      await service.getProperties({ status: PropertyStatus.PUBLISHED, search: ' dhan ', page: 2, limit: 10 });
       expect(prisma.property.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: {
@@ -122,6 +125,8 @@ describe('AdminService', () => {
               { title: { contains: 'dhan', mode: 'insensitive' } },
             ]),
           },
+          skip: 10,
+          take: 10,
         }),
       );
     });
@@ -143,7 +148,8 @@ describe('AdminService', () => {
   });
 
   describe('getUsers', () => {
-    it('returns users with role names and counts', async () => {
+    it('returns paginated users with role names and counts', async () => {
+      prisma.user.count.mockResolvedValue(1);
       prisma.user.findMany.mockResolvedValue([{
         id: 'u1',
         email: 'a@b.com',
@@ -161,20 +167,24 @@ describe('AdminService', () => {
 
       const result = await service.getUsers();
 
-      expect(result[0].roles).toEqual(['TENANT', 'LANDLORD']);
-      expect(result[0].propertyCount).toBe(2);
-      expect(result[0].applicationCount).toBe(3);
+      expect(result.data[0].roles).toEqual(['TENANT', 'LANDLORD']);
+      expect(result.data[0].propertyCount).toBe(2);
+      expect(result.data[0].applicationCount).toBe(3);
+      expect(result).toMatchObject({ total: 1, page: 1, limit: 20, totalPages: 1 });
     });
 
     it('filters by role, status, and search', async () => {
+      prisma.user.count.mockResolvedValue(0);
       prisma.user.findMany.mockResolvedValue([]);
-      await service.getUsers({ role: 'TENANT', status: UserStatus.ACTIVE, search: 'test' });
+      await service.getUsers({ role: 'TENANT', status: UserStatus.ACTIVE, search: 'test', page: 3, limit: 15 });
       expect(prisma.user.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: expect.objectContaining({
             status: UserStatus.ACTIVE,
             roles: { some: { role: { name: 'TENANT' } } },
           }),
+          skip: 30,
+          take: 15,
         }),
       );
     });

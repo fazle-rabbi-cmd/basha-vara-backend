@@ -10,6 +10,8 @@ import { CreateRentalApplicationDto } from './dto/create-application.dto.js';
 import { UpdateRentalApplicationDto } from './dto/update-application.dto.js';
 import { UpdateApplicationStatusDto } from './dto/update-application-status.dto.js';
 import { LandlordApplicationQueryDto } from './dto/landlord-application-query.dto.js';
+import { TenantApplicationQueryDto } from './dto/tenant-application-query.dto.js';
+import { buildPaginatedResult, resolvePagination } from '../common/pagination/pagination.util.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { NotificationEmailQueueService } from '../email/notification-email-queue.service.js';
 import { NotificationDigestService } from '../email/notification-digest.service.js';
@@ -254,42 +256,9 @@ export class ApplicationsService {
     return updatedApplication;
   }
 
-  async findTenantApplications(tenantId: string) {
-    return this.prisma.rentalApplication.findMany({
-      where: { tenantId },
-      orderBy: { createdAt: 'desc' },
-      include: {
-        property: {
-          select: {
-            id: true,
-            title: true,
-            addressLine: true,
-            area: true,
-            city: true,
-            rentAmount: true,
-            status: true,
-            photos: { take: 1 },
-            landlord: {
-              select: {
-                id: true,
-                fullName: true,
-                email: true,
-                phone: true,
-              },
-            },
-          },
-        },
-      },
-    });
-  }
-
-  async findLandlordApplications(landlordId: string, query: LandlordApplicationQueryDto | string = new LandlordApplicationQueryDto()) {
-    const normalizedQuery: LandlordApplicationQueryDto = typeof query === 'string'
-      ? Object.assign(new LandlordApplicationQueryDto(), { propertyId: query })
-      : query;
-    const page = Math.max(1, Number(normalizedQuery.page) || 1);
-    const pageSize = Math.min(100, Math.max(1, Number(normalizedQuery.pageSize) || 25));
-    const statuses: Record<NonNullable<LandlordApplicationQueryDto['status']>, ApplicationStatus[]> = {
+  private mapApplicationStatusFilter(status?: 'submitted' | 'under_review' | 'shortlisted' | 'selected' | 'rejected' | 'withdrawn'): ApplicationStatus[] | undefined {
+    if (!status) return undefined;
+    const statuses: Record<'submitted' | 'under_review' | 'shortlisted' | 'selected' | 'rejected' | 'withdrawn', ApplicationStatus[]> = {
       submitted: [ApplicationStatus.SUBMITTED],
       under_review: [ApplicationStatus.UNDER_REVIEW],
       shortlisted: [ApplicationStatus.SHORTLISTED],
@@ -297,12 +266,76 @@ export class ApplicationsService {
       rejected: [ApplicationStatus.REJECTED],
       withdrawn: [ApplicationStatus.WITHDRAWN],
     };
+    return statuses[status];
+  }
+
+  async findTenantApplications(tenantId: string, query: TenantApplicationQueryDto = new TenantApplicationQueryDto()) {
+    const { page, limit, skip } = resolvePagination(query, { defaultLimit: 10 });
+    const where: Prisma.RentalApplicationWhereInput = { tenantId };
+    const mappedStatuses = this.mapApplicationStatusFilter(query.status);
+    if (mappedStatuses) {
+      where.status = { in: mappedStatuses };
+    }
+    const search = query.search?.trim();
+    if (search) {
+      where.property = {
+        is: {
+          OR: [
+            { title: { contains: search, mode: 'insensitive' } },
+            { area: { contains: search, mode: 'insensitive' } },
+            { addressLine: { contains: search, mode: 'insensitive' } },
+          ],
+        },
+      };
+    }
+
+    const [total, applications] = await Promise.all([
+      this.prisma.rentalApplication.count({ where }),
+      this.prisma.rentalApplication.findMany({
+        where,
+        skip,
+        take: limit,
+        orderBy: { createdAt: 'desc' },
+        include: {
+          property: {
+            select: {
+              id: true,
+              title: true,
+              addressLine: true,
+              area: true,
+              city: true,
+              rentAmount: true,
+              status: true,
+              photos: { take: 1 },
+              landlord: {
+                select: {
+                  id: true,
+                  fullName: true,
+                  email: true,
+                  phone: true,
+                },
+              },
+            },
+          },
+        },
+      }),
+    ]);
+
+    return buildPaginatedResult(applications, total, page, limit);
+  }
+
+  async findLandlordApplications(landlordId: string, query: LandlordApplicationQueryDto | string = new LandlordApplicationQueryDto()) {
+    const normalizedQuery: LandlordApplicationQueryDto = typeof query === 'string'
+      ? Object.assign(new LandlordApplicationQueryDto(), { propertyId: query })
+      : query;
+    const { page, limit, skip } = resolvePagination(normalizedQuery, { defaultLimit: 25 });
+    const mappedStatuses = this.mapApplicationStatusFilter(normalizedQuery.status);
     const where: Prisma.RentalApplicationWhereInput = {
       property: {
         landlordId,
         ...(normalizedQuery.propertyId && { id: normalizedQuery.propertyId }),
       },
-      ...(normalizedQuery.status && { status: { in: statuses[normalizedQuery.status] } }),
+      ...(mappedStatuses && { status: { in: mappedStatuses } }),
     };
 
     const search = normalizedQuery.search?.trim();
@@ -319,8 +352,8 @@ export class ApplicationsService {
       this.prisma.rentalApplication.count({ where }),
       this.prisma.rentalApplication.findMany({
         where,
-        skip: (page - 1) * pageSize,
-        take: pageSize,
+        skip,
+        take: limit,
         orderBy: { createdAt: 'desc' },
         include: {
           tenant: {
@@ -349,13 +382,7 @@ export class ApplicationsService {
       }),
     ]);
 
-    return {
-      data: applications,
-      page,
-      pageSize,
-      total,
-      totalPages: Math.ceil(total / pageSize),
-    };
+    return buildPaginatedResult(applications, total, page, limit);
   }
 
   async updateStatus(

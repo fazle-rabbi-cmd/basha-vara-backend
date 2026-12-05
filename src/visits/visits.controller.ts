@@ -38,6 +38,7 @@ import { RequirePermissions } from '../common/decorators/permissions.decorator.j
 import { CurrentUser, AuthenticatedUser } from '../common/decorators/current-user.decorator.js';
 import { SystemPermission } from '@prisma/client';
 import { LandlordVisitQueryDto } from './dto/landlord-visit-query.dto.js';
+import { TenantVisitQueryDto } from './dto/tenant-visit-query.dto.js';
 
 @ApiTags('Visits')
 @ApiBearerAuth('access-token')
@@ -269,10 +270,13 @@ export class TenantVisitsController {
 
   @Get()
   @Roles('TENANT', 'ADMIN', 'SUPER_ADMIN')
-  @ApiOperation({ summary: 'Get all visit requests submitted by current tenant' })
-  @ApiResponse({ status: 200, description: 'List of tenant visit requests' })
-  async getMyVisits(@CurrentUser('id') tenantId: string) {
-    return this.visitsService.findTenantVisits(tenantId);
+  @ApiOperation({ summary: 'Get paginated visit requests submitted by current tenant' })
+  @ApiResponse({ status: 200, description: 'Paginated list of tenant visit requests' })
+  async getMyVisits(
+    @CurrentUser('id') tenantId: string,
+    @Query() query: TenantVisitQueryDto,
+  ) {
+    return this.visitsService.findTenantVisits(tenantId, query);
   }
 
   @Put(':id')

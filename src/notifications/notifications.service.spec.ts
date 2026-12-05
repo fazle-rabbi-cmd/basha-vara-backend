@@ -99,7 +99,7 @@ describe('NotificationsService', () => {
   });
 
   describe('getUserNotifications', () => {
-    it('should return user notifications', async () => {
+    it('should return paginated user notifications', async () => {
       const mockNotifications = [
         {
           id: 'notification-1',
@@ -113,15 +113,18 @@ describe('NotificationsService', () => {
         },
       ];
 
+      prisma.notification.count.mockResolvedValue(1);
       prisma.notification.findMany.mockResolvedValue(mockNotifications);
 
       const result = await service.getUserNotifications('user-1');
 
-      expect(result).toEqual(mockNotifications);
+      expect(result.data).toEqual(mockNotifications);
+      expect(result).toMatchObject({ total: 1, page: 1, limit: 20, totalPages: 1 });
       expect(prisma.notification.findMany).toHaveBeenCalledWith({
         where: { userId: 'user-1' },
+        skip: 0,
+        take: 20,
         orderBy: { createdAt: 'desc' },
-        take: 50,
       });
     });
 
@@ -139,15 +142,17 @@ describe('NotificationsService', () => {
         },
       ];
 
+      prisma.notification.count.mockResolvedValue(1);
       prisma.notification.findMany.mockResolvedValue(mockNotifications);
 
       const result = await service.getUserNotifications('user-1', true);
 
-      expect(result).toEqual(mockNotifications);
+      expect(result.data).toEqual(mockNotifications);
       expect(prisma.notification.findMany).toHaveBeenCalledWith({
         where: { userId: 'user-1', isRead: false },
+        skip: 0,
+        take: 20,
         orderBy: { createdAt: 'desc' },
-        take: 50,
       });
     });
   });

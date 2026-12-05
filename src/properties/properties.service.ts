@@ -11,8 +11,10 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { CreatePropertyDto } from './dto/create-property.dto.js';
 import { UpdatePropertyDto } from './dto/update-property.dto.js';
 import { PropertyQueryDto } from './dto/property-query.dto.js';
+import { LandlordPropertyQueryDto } from './dto/landlord-property-query.dto.js';
 import { CreateCustomAmenityDto } from './dto/create-custom-amenity.dto.js';
 import { LocationSuggestionQueryDto } from './dto/location-suggestion-query.dto.js';
+import { buildPaginatedResult, resolvePagination } from '../common/pagination/pagination.util.js';
 
 export interface LocationSuggestion {
   value: string;
@@ -50,11 +52,7 @@ export class PropertiesService {
     }
   }
 
-  async findAll(query: PropertyQueryDto) {
-    const page = Number(query.page) || 1;
-    const limit = Number(query.limit) || 12;
-    const skip = (page - 1) * limit;
-
+  private buildPropertyWhere(query: PropertyQueryDto): Prisma.PropertyWhereInput {
     const where: Prisma.PropertyWhereInput = {
       status: query.status ?? PropertyStatus.PUBLISHED,
     };
@@ -130,7 +128,11 @@ export class PropertiesService {
     }
 
     if (additionalConditions.length) where.AND = additionalConditions;
+    return where;
+  }
 
+  private async queryProperties(where: Prisma.PropertyWhereInput, query: PropertyQueryDto) {
+    const { page, limit, skip } = resolvePagination(query, { defaultLimit: 12 });
     const sortField = query.sortBy || 'createdAt';
     const sortDirection = query.sortOrder || 'desc';
     const orderBy: Prisma.PropertyOrderByWithRelationInput = {
@@ -170,13 +172,12 @@ export class PropertiesService {
       amenities: prop.amenities.map((pa) => pa.amenity),
     }));
 
-    return {
-      data: formatted,
-      total,
-      page,
-      limit,
-      totalPages: Math.ceil(total / limit),
-    };
+    return buildPaginatedResult(formatted, total, page, limit);
+  }
+
+  async findAll(query: PropertyQueryDto) {
+    const where = this.buildPropertyWhere(query);
+    return this.queryProperties(where, query);
   }
 
   async getLocationSuggestions({ level, query, district, city }: LocationSuggestionQueryDto) {
@@ -332,8 +333,149 @@ export class PropertiesService {
     }
   }
 
+  private buildCompatibilityConditions(tenantProfile: any): Prisma.PropertyWhereInput[] {
+    const conditions: Prisma.PropertyWhereInput[] = [];
+
+    const tenantOccupation = tenantProfile.occupation?.toLowerCase() || '';
+    const isStudent = tenantOccupation.includes('student') || tenantOccupation.includes('university') || tenantOccupation.includes('college');
+    const isWorking = !isStudent && tenantOccupation.length > 0;
+    const allowedOccupations = [null, 'ANY', 'BOTH'];
+    if (isStudent) allowedOccupations.push('STUDENT');
+    if (isWorking) allowedOccupations.push('WORKING');
+    conditions.push({
+      OR: allowedOccupations.map((val) => ({ allowedOccupation: val })),
+    });
+
+    if (tenantProfile.maritalStatus) {
+      conditions.push({
+        OR: [
+          { allowedMaritalStatus: null },
+          { allowedMaritalStatus: 'ANY' },
+          { allowedMaritalStatus: tenantProfile.maritalStatus },
+        ],
+      });
+    }
+
+    const isFamily = tenantProfile.maritalStatus === 'MARRIED' || Boolean(tenantProfile.householdSize && tenantProfile.householdSize > 1);
+    conditions.push({
+      OR: [
+        { allowedFamilyType: null },
+        { allowedFamilyType: 'ANY' },
+        { allowedFamilyType: isFamily ? 'FAMILY' : 'BACHELOR' },
+      ],
+    });
+
+    if (tenantProfile.householdSize) {
+      conditions.push(
+        { OR: [{ maxFamilySize: null }, { maxFamilySize: { gte: tenantProfile.householdSize } }] },
+        { OR: [{ maxOccupancy: null }, { maxOccupancy: { gte: tenantProfile.householdSize } }] },
+      );
+    }
+
+    if (tenantProfile.hasChildren && tenantProfile.childrenCount && tenantProfile.childrenCount > 0) {
+      if (tenantProfile.youngestChildAge !== null && tenantProfile.youngestChildAge !== undefined) {
+        conditions.push({
+          OR: [{ minChildrenAge: null }, { minChildrenAge: { lte: tenantProfile.youngestChildAge } }],
+        });
+        const youngestAge = tenantProfile.youngestChildAge;
+        if (youngestAge < 2) conditions.push({ allowInfants: true });
+        if (youngestAge >= 2 && youngestAge <= 5) conditions.push({ allowToddlers: true });
+        if (youngestAge >= 6 && youngestAge <= 12) conditions.push({ allowSchoolAge: true });
+        if (youngestAge >= 13 && youngestAge <= 17) conditions.push({ allowTeens: true });
+      }
+      if (tenantProfile.oldestChildAge !== null && tenantProfile.oldestChildAge !== undefined) {
+        conditions.push({
+          OR: [{ maxChildrenAge: null }, { maxChildrenAge: { gte: tenantProfile.oldestChildAge } }],
+        });
+      }
+    }
+
+    if (tenantProfile.hasPets) {
+      conditions.push({ allowPets: true });
+    }
+    if (tenantProfile.smokingStatus === 'SMOKER') {
+      conditions.push({ allowSmoking: true });
+    }
+    if (tenantProfile.returnTimePreference) {
+      conditions.push({
+        OR: [
+          { strictReturnTime: false },
+          { minReturnTime: null },
+          { minReturnTime: { gte: tenantProfile.returnTimePreference } },
+        ],
+      });
+    }
+    if (tenantProfile.gender) {
+      conditions.push({
+        OR: [
+          { preferredGender: null },
+          { preferredGender: 'ANY' },
+          { preferredGender: tenantProfile.gender },
+        ],
+      });
+    }
+
+    return conditions;
+  }
+
+  private isPropertyCompatible(property: any, tenantProfile: any): boolean {
+    if (property.allowedOccupation && property.allowedOccupation !== 'ANY' && property.allowedOccupation !== 'BOTH') {
+      const tenantOccupation = tenantProfile.occupation?.toLowerCase() || '';
+      const isStudent = tenantOccupation.includes('student') || tenantOccupation.includes('university') || tenantOccupation.includes('college');
+      const isWorking = !isStudent && tenantOccupation.length > 0;
+      if (property.allowedOccupation === 'STUDENT' && !isStudent) return false;
+      if (property.allowedOccupation === 'WORKING' && !isWorking) return false;
+    }
+
+    if (property.allowedMaritalStatus && property.allowedMaritalStatus !== 'ANY') {
+      if (tenantProfile.maritalStatus !== property.allowedMaritalStatus) return false;
+    }
+
+    if (property.allowedFamilyType && property.allowedFamilyType !== 'ANY') {
+      const isFamily = tenantProfile.maritalStatus === 'MARRIED' || (tenantProfile.householdSize && tenantProfile.householdSize > 1);
+      if (property.allowedFamilyType === 'FAMILY' && !isFamily) return false;
+      if (property.allowedFamilyType === 'BACHELOR' && isFamily) return false;
+    }
+
+    if (property.maxFamilySize && tenantProfile.householdSize && tenantProfile.householdSize > property.maxFamilySize) {
+      return false;
+    }
+
+    if (property.maxOccupancy && tenantProfile.householdSize && tenantProfile.householdSize > property.maxOccupancy) {
+      return false;
+    }
+
+    if (tenantProfile.hasChildren && tenantProfile.childrenCount && tenantProfile.childrenCount > 0) {
+      if (property.minChildrenAge !== null && property.minChildrenAge !== undefined && tenantProfile.youngestChildAge) {
+        if (tenantProfile.youngestChildAge < property.minChildrenAge) return false;
+      }
+      if (property.maxChildrenAge !== null && property.maxChildrenAge !== undefined && tenantProfile.oldestChildAge) {
+        if (tenantProfile.oldestChildAge > property.maxChildrenAge) return false;
+      }
+      if (tenantProfile.youngestChildAge !== null && tenantProfile.youngestChildAge !== undefined) {
+        const youngestAge = tenantProfile.youngestChildAge;
+        if (youngestAge < 2 && !property.allowInfants) return false;
+        if (youngestAge >= 2 && youngestAge <= 5 && !property.allowToddlers) return false;
+        if (youngestAge >= 6 && youngestAge <= 12 && !property.allowSchoolAge) return false;
+        if (youngestAge >= 13 && youngestAge <= 17 && !property.allowTeens) return false;
+      }
+    }
+
+    if (!property.allowPets && tenantProfile.hasPets) return false;
+    if (!property.allowSmoking && tenantProfile.smokingStatus === 'SMOKER') return false;
+
+    if (property.strictReturnTime && property.minReturnTime && tenantProfile.returnTimePreference) {
+      if (tenantProfile.returnTimePreference > property.minReturnTime) return false;
+    }
+
+    if (property.preferredGender && property.preferredGender !== 'ANY') {
+      if (tenantProfile.gender !== property.preferredGender) return false;
+    }
+
+    return true;
+  }
+
   async findCompatibleProperties(tenantId: string, query: PropertyQueryDto) {
-    // Get tenant profile
     const tenantProfile = await this.prisma.tenantProfile.findUnique({
       where: { userId: tenantId },
     });
@@ -342,110 +484,22 @@ export class PropertiesService {
       return this.findAll(query);
     }
 
-    // Build base query
-    const baseQuery = { ...query };
-
-    // Get all properties
-    const result = await this.findAll(baseQuery);
-
-    // Filter by compatibility
-    const compatibleProperties = result.data.filter((property) => {
-      // Check allowedOccupation
-      if (property.allowedOccupation && property.allowedOccupation !== 'ANY') {
-        const tenantOccupation = tenantProfile.occupation?.toLowerCase() || '';
-        const isStudent = tenantOccupation.includes('student') || tenantOccupation.includes('university') || tenantOccupation.includes('college');
-        const isWorking = !isStudent && tenantOccupation.length > 0;
-
-        if (property.allowedOccupation === 'STUDENT' && !isStudent) return false;
-        if (property.allowedOccupation === 'WORKING' && !isWorking) return false;
-      }
-
-      // Check allowedMaritalStatus
-      if (property.allowedMaritalStatus && property.allowedMaritalStatus !== 'ANY') {
-        if (tenantProfile.maritalStatus !== property.allowedMaritalStatus) return false;
-      }
-
-      // Check allowedFamilyType
-      if (property.allowedFamilyType && property.allowedFamilyType !== 'ANY') {
-        const isFamily = tenantProfile.maritalStatus === 'MARRIED' || (tenantProfile.householdSize && tenantProfile.householdSize > 1);
-        const isBachelor = !isFamily;
-
-        if (property.allowedFamilyType === 'FAMILY' && !isFamily) return false;
-        if (property.allowedFamilyType === 'BACHELOR' && !isBachelor) return false;
-      }
-
-      // Check maxFamilySize
-      if (property.maxFamilySize && tenantProfile.householdSize && tenantProfile.householdSize > property.maxFamilySize) {
-        return false;
-      }
-
-      // Check maxOccupancy (total people including children)
-      if (property.maxOccupancy && tenantProfile.householdSize && tenantProfile.householdSize > property.maxOccupancy) {
-        return false;
-      }
-
-      // Check children age restrictions
-      if (tenantProfile.hasChildren && tenantProfile.childrenCount && tenantProfile.childrenCount > 0) {
-        // Check minimum children age
-        if (property.minChildrenAge !== null && property.minChildrenAge !== undefined && tenantProfile.youngestChildAge) {
-          if (tenantProfile.youngestChildAge < property.minChildrenAge) {
-            return false;
-          }
-        }
-
-        // Check maximum children age
-        if (property.maxChildrenAge !== null && property.maxChildrenAge !== undefined && tenantProfile.oldestChildAge) {
-          if (tenantProfile.oldestChildAge > property.maxChildrenAge) {
-            return false;
-          }
-        }
-
-        // Check age category permissions
-        if (tenantProfile.youngestChildAge !== null && tenantProfile.youngestChildAge !== undefined) {
-          const youngestAge = tenantProfile.youngestChildAge;
-          if (youngestAge < 2 && !property.allowInfants) return false;
-          if (youngestAge >= 2 && youngestAge <= 5 && !property.allowToddlers) return false;
-          if (youngestAge >= 6 && youngestAge <= 12 && !property.allowSchoolAge) return false;
-          if (youngestAge >= 13 && youngestAge <= 17 && !property.allowTeens) return false;
-        }
-      }
-
-      // Check pets
-      if (!property.allowPets && tenantProfile.hasPets) {
-        return false;
-      }
-
-      // Check smoking
-      if (!property.allowSmoking && tenantProfile.smokingStatus === 'SMOKER') {
-        return false;
-      }
-
-      // Check return time preference
-      if (property.strictReturnTime && property.minReturnTime && tenantProfile.returnTimePreference) {
-        // Parse times for comparison (HH:MM format)
-        const tenantTime = tenantProfile.returnTimePreference;
-        const landlordTime = property.minReturnTime;
-
-        // Simple string comparison for HH:MM format
-        if (tenantTime > landlordTime) {
-          return false; // Tenant's return time is later than landlord's minimum
-        }
-      }
-
-      // Check gender preference
-      if (property.preferredGender && property.preferredGender !== 'ANY') {
-        if (tenantProfile.gender !== property.preferredGender) return false;
-      }
-
-      return true;
-    });
-
-    return {
-      ...result,
-      data: compatibleProperties,
-      total: compatibleProperties.length,
-      totalPages: Math.ceil(compatibleProperties.length / (result.limit || 12)),
+    const baseWhere = this.buildPropertyWhere(query);
+    const existingAnd = Array.isArray(baseWhere.AND) ? baseWhere.AND : baseWhere.AND ? [baseWhere.AND] : [];
+    const where: Prisma.PropertyWhereInput = {
+      ...baseWhere,
+      AND: [...existingAnd, ...this.buildCompatibilityConditions(tenantProfile)],
     };
+
+    const result = await this.queryProperties(where, query);
+    const compatibleProperties = result.data.filter((property) =>
+      this.isPropertyCompatible(property, tenantProfile),
+    );
+    const effectiveTotal = compatibleProperties.length < result.data.length
+      ? compatibleProperties.length
+      : result.total;
+
+    return buildPaginatedResult(compatibleProperties, effectiveTotal, result.page, result.limit);
   }
 
   async findById(id: string, currentUserId?: string) {
@@ -715,37 +769,60 @@ export class PropertiesService {
     });
   }
 
-  async findLandlordProperties(landlordId: string, status?: PropertyStatus) {
-    const properties = await this.prisma.property.findMany({
-      where: {
-        landlordId,
-        ...(status && { status }),
-      },
-      orderBy: { createdAt: 'desc' },
-      include: {
-        photos: {
-          orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }],
-        },
-        amenities: {
-          include: { amenity: true },
-        },
-        _count: {
-          select: {
-            applications: true,
-            visits: true,
-            favourites: true,
+  async findLandlordProperties(landlordId: string, query?: PropertyStatus | LandlordPropertyQueryDto) {
+    const normalizedQuery: LandlordPropertyQueryDto = typeof query === 'string'
+      ? Object.assign(new LandlordPropertyQueryDto(), { status: query })
+      : (query ?? new LandlordPropertyQueryDto());
+
+    const { page, limit, skip } = resolvePagination(normalizedQuery, { defaultLimit: 12 });
+    const where: Prisma.PropertyWhereInput = {
+      landlordId,
+      ...(normalizedQuery.status && { status: normalizedQuery.status }),
+    };
+
+    const search = normalizedQuery.search?.trim();
+    if (search) {
+      where.OR = [
+        { title: { contains: search, mode: 'insensitive' } },
+        { area: { contains: search, mode: 'insensitive' } },
+        { addressLine: { contains: search, mode: 'insensitive' } },
+      ];
+    }
+
+    const [total, properties] = await Promise.all([
+      this.prisma.property.count({ where }),
+      this.prisma.property.findMany({
+        where,
+        skip,
+        take: limit,
+        orderBy: { createdAt: 'desc' },
+        include: {
+          photos: {
+            orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }],
+          },
+          amenities: {
+            include: { amenity: true },
+          },
+          _count: {
+            select: {
+              applications: true,
+              visits: true,
+              favourites: true,
+            },
           },
         },
-      },
-    });
+      }),
+    ]);
 
-    return properties.map((prop) => ({
+    const formatted = properties.map((prop) => ({
       ...prop,
       amenities: prop.amenities.map((pa) => pa.amenity),
       applicationCount: prop._count.applications,
       visitCount: prop._count.visits,
       favouriteCount: prop._count.favourites,
     }));
+
+    return buildPaginatedResult(formatted, total, page, limit);
   }
 
   async deleteProperty(id: string, userId: string, roles: string[]) {

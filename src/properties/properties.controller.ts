@@ -16,6 +16,7 @@ import { ApiBearerAuth, ApiOperation, ApiQuery, ApiResponse, ApiTags } from '@ne
 import type { Request } from 'express';
 import { PropertiesService } from './properties.service.js';
 import { PropertyQueryDto } from './dto/property-query.dto.js';
+import { LandlordPropertyQueryDto } from './dto/landlord-property-query.dto.js';
 import { CreatePropertyDto } from './dto/create-property.dto.js';
 import { UpdatePropertyDto } from './dto/update-property.dto.js';
 import { CreateCustomAmenityDto } from './dto/create-custom-amenity.dto.js';
@@ -94,14 +95,13 @@ export class PropertiesController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('LANDLORD', 'ADMIN', 'SUPER_ADMIN')
   @ApiBearerAuth('access-token')
-  @ApiOperation({ summary: 'List all properties managed by authenticated landlord' })
-  @ApiQuery({ name: 'status', enum: PropertyStatus, required: false })
-  @ApiResponse({ status: 200, description: 'Landlord property portfolio with engagement stats' })
+  @ApiOperation({ summary: 'List paginated properties managed by authenticated landlord' })
+  @ApiResponse({ status: 200, description: 'Paginated landlord property portfolio with engagement stats' })
   async getMyProperties(
     @CurrentUser('id') landlordId: string,
-    @Query('status') status?: PropertyStatus,
+    @Query() query: LandlordPropertyQueryDto,
   ) {
-    return this.propertiesService.findLandlordProperties(landlordId, status);
+    return this.propertiesService.findLandlordProperties(landlordId, query);
   }
 
   @Get(':id')

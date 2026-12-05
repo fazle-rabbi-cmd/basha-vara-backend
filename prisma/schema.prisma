@@ -289,6 +289,7 @@ model Favourite {
 
   @@unique([tenantId, propertyId])
   @@index([tenantId])
+  @@index([tenantId, createdAt(sort: Desc)])
   @@index([propertyId])
   @@map("favourites")
 }
@@ -346,7 +347,9 @@ model VisitRequest {
   reviews               Review[]
 
   @@index([propertyId])
+  @@index([propertyId, status, createdAt(sort: Desc)])
   @@index([tenantId])
+  @@index([tenantId, createdAt(sort: Desc)])
   @@index([status])
   @@map("visit_requests")
 }
@@ -384,7 +387,9 @@ model RentalApplication {
   leaseAgreement    LeaseAgreement?
 
   @@index([propertyId])
+  @@index([propertyId, status, createdAt(sort: Desc)])
   @@index([tenantId])
+  @@index([tenantId, createdAt(sort: Desc)])
   @@index([status])
   @@index([paymentDeadline])
   @@map("rental_applications")
@@ -725,7 +730,9 @@ model RentPayment {
 
   @@index([propertyId])
   @@index([tenantId])
+  @@index([tenantId, dueDate(sort: Desc)])
   @@index([landlordId])
+  @@index([landlordId, dueDate(sort: Desc)])
   @@index([status])
   @@index([dueDate])
   @@index([leaseId])
@@ -754,7 +761,9 @@ model UtilityCharge {
 
   @@index([propertyId])
   @@index([tenantId])
+  @@index([tenantId, dueDate(sort: Desc)])
   @@index([landlordId])
+  @@index([landlordId, dueDate(sort: Desc)])
   @@index([status])
   @@index([billingMonth])
   @@map("utility_charges")

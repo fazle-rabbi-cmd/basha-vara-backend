@@ -1,5 +1,7 @@
 import { Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { buildPaginatedResult, resolvePagination, type PaginatedResult } from '../common/pagination/pagination.util.js';
+import { RentLedgerQueryDto } from './dto/rent-ledger-query.dto.js';
 import {
   CreateRentPaymentDto,
   UpdateRentPaymentDto,
@@ -47,12 +49,12 @@ export class RentLedgerService {
     return this.mapRentPaymentToResponse(rentPayment);
   }
 
-  async getRentPayments(userId: string, userRoles: string[]): Promise<RentPaymentResponseDto[]> {
+  private buildLedgerWhere(userId: string, userRoles: string[], query?: RentLedgerQueryDto) {
     const isAdmin = userRoles.includes('ADMIN') || userRoles.includes('SUPER_ADMIN');
     const isLandlord = userRoles.includes('LANDLORD');
     const isTenant = userRoles.includes('TENANT');
 
-    let where: any = {};
+    const where: any = {};
 
     if (!isAdmin) {
       if (isLandlord) {
@@ -64,31 +66,59 @@ export class RentLedgerService {
       }
     }
 
-    const payments = await this.prisma.rentPayment.findMany({
-      where,
-      include: {
-        property: {
-          select: {
-            id: true,
-            title: true,
-            addressLine: true,
-            area: true,
-            city: true,
-          },
-        },
-        tenant: {
-          select: {
-            id: true,
-            fullName: true,
-            email: true,
-            phone: true,
-          },
-        },
-      },
-      orderBy: { dueDate: 'desc' },
-    });
+    if (query?.status) {
+      where.status = query.status.toUpperCase();
+    }
+    if (query?.propertyId) {
+      where.propertyId = query.propertyId;
+    }
 
-    return payments.map((p) => this.mapRentPaymentToResponse(p));
+    return where;
+  }
+
+  async getRentPayments(
+    userId: string,
+    userRoles: string[],
+    query: RentLedgerQueryDto = new RentLedgerQueryDto(),
+  ): Promise<PaginatedResult<RentPaymentResponseDto>> {
+    const where = this.buildLedgerWhere(userId, userRoles, query);
+    const { page, limit, skip } = resolvePagination(query, { defaultLimit: 10 });
+
+    const [total, payments] = await Promise.all([
+      this.prisma.rentPayment.count({ where }),
+      this.prisma.rentPayment.findMany({
+        where,
+        skip,
+        take: limit,
+        include: {
+          property: {
+            select: {
+              id: true,
+              title: true,
+              addressLine: true,
+              area: true,
+              city: true,
+            },
+          },
+          tenant: {
+            select: {
+              id: true,
+              fullName: true,
+              email: true,
+              phone: true,
+            },
+          },
+        },
+        orderBy: { dueDate: 'desc' },
+      }),
+    ]);
+
+    return buildPaginatedResult(
+      payments.map((p) => this.mapRentPaymentToResponse(p)),
+      total,
+      page,
+      limit,
+    );
   }
 
   async getRentPaymentById(paymentId: string, userId: string, userRoles: string[]): Promise<RentPaymentResponseDto> {
@@ -193,48 +223,49 @@ export class RentLedgerService {
     return this.mapUtilityChargeToResponse(utilityCharge);
   }
 
-  async getUtilityCharges(userId: string, userRoles: string[]): Promise<UtilityChargeResponseDto[]> {
-    const isAdmin = userRoles.includes('ADMIN') || userRoles.includes('SUPER_ADMIN');
-    const isLandlord = userRoles.includes('LANDLORD');
-    const isTenant = userRoles.includes('TENANT');
+  async getUtilityCharges(
+    userId: string,
+    userRoles: string[],
+    query: RentLedgerQueryDto = new RentLedgerQueryDto(),
+  ): Promise<PaginatedResult<UtilityChargeResponseDto>> {
+    const where = this.buildLedgerWhere(userId, userRoles, query);
+    const { page, limit, skip } = resolvePagination(query, { defaultLimit: 10 });
 
-    let where: any = {};
-
-    if (!isAdmin) {
-      if (isLandlord) {
-        where.landlordId = userId;
-      } else if (isTenant) {
-        where.tenantId = userId;
-      } else {
-        throw new ForbiddenException('Unauthorized');
-      }
-    }
-
-    const charges = await this.prisma.utilityCharge.findMany({
-      where,
-      include: {
-        property: {
-          select: {
-            id: true,
-            title: true,
-            addressLine: true,
-            area: true,
-            city: true,
+    const [total, charges] = await Promise.all([
+      this.prisma.utilityCharge.count({ where }),
+      this.prisma.utilityCharge.findMany({
+        where,
+        skip,
+        take: limit,
+        include: {
+          property: {
+            select: {
+              id: true,
+              title: true,
+              addressLine: true,
+              area: true,
+              city: true,
+            },
+          },
+          tenant: {
+            select: {
+              id: true,
+              fullName: true,
+              email: true,
+              phone: true,
+            },
           },
         },
-        tenant: {
-          select: {
-            id: true,
-            fullName: true,
-            email: true,
-            phone: true,
-          },
-        },
-      },
-      orderBy: { dueDate: 'desc' },
-    });
+        orderBy: { dueDate: 'desc' },
+      }),
+    ]);
 
-    return charges.map((c) => this.mapUtilityChargeToResponse(c));
+    return buildPaginatedResult(
+      charges.map((c) => this.mapUtilityChargeToResponse(c)),
+      total,
+      page,
+      limit,
+    );
   }
 
   async getUtilityChargeById(chargeId: string, userId: string, userRoles: string[]): Promise<UtilityChargeResponseDto> {

@@ -18,6 +18,14 @@ export class LandlordApplicationQueryDto {
   @Max(100)
   pageSize = 25;
 
+  @ApiPropertyOptional({ minimum: 1, maximum: 100, description: 'Alias for pageSize' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limit?: number;
+
   @ApiPropertyOptional({ maxLength: 100 })
   @IsOptional()
   @IsString()

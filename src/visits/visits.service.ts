@@ -20,6 +20,8 @@ import {
   ReportLandlordNoShowDto,
 } from './dto/index.js';
 import { LandlordVisitQueryDto } from './dto/landlord-visit-query.dto.js';
+import { TenantVisitQueryDto } from './dto/tenant-visit-query.dto.js';
+import { buildPaginatedResult, resolvePagination } from '../common/pagination/pagination.util.js';
 import { VisitStatus, NotificationType, UserStatus, Prisma, VerificationBadgeType } from '@prisma/client';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { NotificationEmailQueueService } from '../email/notification-email-queue.service.js';
@@ -1606,37 +1608,75 @@ export class VisitsService {
     });
   }
 
-  async findTenantVisits(tenantId: string) {
-    return this.prisma.visitRequest.findMany({
-      where: { tenantId },
-      orderBy: { createdAt: 'desc' },
-      include: {
-        property: {
-          select: {
-            id: true,
-            title: true,
-            addressLine: true,
-            area: true,
-            city: true,
-            rentAmount: true,
-            photos: { take: 1 },
-            landlord: {
-              select: {
-                id: true,
-                fullName: true,
-                email: true,
-                phone: true,
+  private mapVisitStatusFilter(status?: 'pending' | 'accepted' | 'declined' | 'completed' | 'cancelled' | 'expired'): VisitStatus[] | undefined {
+    if (!status) return undefined;
+    const statuses: Record<'pending' | 'accepted' | 'declined' | 'completed' | 'cancelled' | 'expired', VisitStatus[]> = {
+      pending: [VisitStatus.PENDING, VisitStatus.REQUESTED, VisitStatus.RESCHEDULE_PROPOSED],
+      accepted: [VisitStatus.ACCEPTED, VisitStatus.CONFIRMED],
+      declined: [VisitStatus.DECLINED],
+      completed: [VisitStatus.COMPLETED],
+      cancelled: [VisitStatus.CANCELLED],
+      expired: [VisitStatus.EXPIRED],
+    };
+    return statuses[status];
+  }
+
+  async findTenantVisits(tenantId: string, query: TenantVisitQueryDto = new TenantVisitQueryDto()) {
+    const { page, limit, skip } = resolvePagination(query, { defaultLimit: 10 });
+    const where: Prisma.VisitRequestWhereInput = { tenantId };
+    const mappedStatuses = this.mapVisitStatusFilter(query.status);
+    if (mappedStatuses) {
+      where.status = { in: mappedStatuses };
+    }
+    const search = query.search?.trim();
+    if (search) {
+      where.property = {
+        is: {
+          OR: [
+            { title: { contains: search, mode: 'insensitive' } },
+            { area: { contains: search, mode: 'insensitive' } },
+            { addressLine: { contains: search, mode: 'insensitive' } },
+          ],
+        },
+      };
+    }
+
+    const [total, visits] = await Promise.all([
+      this.prisma.visitRequest.count({ where }),
+      this.prisma.visitRequest.findMany({
+        where,
+        skip,
+        take: limit,
+        orderBy: { createdAt: 'desc' },
+        include: {
+          property: {
+            select: {
+              id: true,
+              title: true,
+              addressLine: true,
+              area: true,
+              city: true,
+              rentAmount: true,
+              photos: { take: 1 },
+              landlord: {
+                select: {
+                  id: true,
+                  fullName: true,
+                  email: true,
+                  phone: true,
+                },
               },
             },
           },
         },
-      },
-    });
+      }),
+    ]);
+
+    return buildPaginatedResult(visits, total, page, limit);
   }
 
   async findLandlordVisits(landlordId: string, query: LandlordVisitQueryDto = new LandlordVisitQueryDto()) {
-    const page = Math.max(1, Number(query.page) || 1);
-    const pageSize = Math.min(100, Math.max(1, Number(query.pageSize) || 25));
+    const { page, limit, skip } = resolvePagination(query, { defaultLimit: 25 });
     const where: Prisma.VisitRequestWhereInput = {
       property: {
         landlordId,
@@ -1644,16 +1684,9 @@ export class VisitsService {
       },
     };
 
-    if (query.status) {
-      const statuses: Record<NonNullable<LandlordVisitQueryDto['status']>, VisitStatus[]> = {
-        pending: [VisitStatus.PENDING, VisitStatus.REQUESTED, VisitStatus.RESCHEDULE_PROPOSED],
-        accepted: [VisitStatus.ACCEPTED, VisitStatus.CONFIRMED],
-        declined: [VisitStatus.DECLINED],
-        completed: [VisitStatus.COMPLETED],
-        cancelled: [VisitStatus.CANCELLED],
-        expired: [VisitStatus.EXPIRED],
-      };
-      where.status = { in: statuses[query.status] };
+    const mappedStatuses = this.mapVisitStatusFilter(query.status);
+    if (mappedStatuses) {
+      where.status = { in: mappedStatuses };
     }
 
     const search = query.search?.trim();
@@ -1673,8 +1706,8 @@ export class VisitsService {
       this.prisma.visitRequest.count({ where }),
       this.prisma.visitRequest.findMany({
         where,
-        skip: (page - 1) * pageSize,
-        take: pageSize,
+        skip,
+        take: limit,
       orderBy: { createdAt: 'desc' },
       include: {
         tenant: {
@@ -1773,13 +1806,7 @@ export class VisitsService {
       };
     });
 
-    return {
-      data,
-      page,
-      pageSize,
-      total,
-      totalPages: Math.ceil(total / pageSize),
-    };
+    return buildPaginatedResult(data, total, page, limit);
   }
 
   async updateStatus(

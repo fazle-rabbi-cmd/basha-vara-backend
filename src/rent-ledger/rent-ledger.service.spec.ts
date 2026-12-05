@@ -45,6 +45,7 @@ describe('RentLedgerService', () => {
     const mockPrisma = {
       property: { findUnique: vi.fn() },
       rentPayment: {
+        count: vi.fn(),
         create: vi.fn(),
         findMany: vi.fn(),
         findUnique: vi.fn(),
@@ -52,6 +53,7 @@ describe('RentLedgerService', () => {
         delete: vi.fn(),
       },
       utilityCharge: {
+        count: vi.fn(),
         create: vi.fn(),
         findMany: vi.fn(),
         findUnique: vi.fn(),
@@ -121,16 +123,19 @@ describe('RentLedgerService', () => {
   });
 
   describe('getRentPayments', () => {
-    it('returns all payments for admin', async () => {
+    it('returns paginated payments for admin', async () => {
+      prisma.rentPayment.count.mockResolvedValue(1);
       prisma.rentPayment.findMany.mockResolvedValue([rentPayment]);
       const result = await service.getRentPayments('admin-1', ['ADMIN']);
-      expect(result).toHaveLength(1);
+      expect(result.data).toHaveLength(1);
+      expect(result).toMatchObject({ total: 1, page: 1, limit: 10, totalPages: 1 });
       expect(prisma.rentPayment.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({ where: {} }),
+        expect.objectContaining({ where: {}, skip: 0, take: 10 }),
       );
     });
 
     it('filters by landlordId for landlord role', async () => {
+      prisma.rentPayment.count.mockResolvedValue(0);
       prisma.rentPayment.findMany.mockResolvedValue([]);
       await service.getRentPayments('landlord-1', ['LANDLORD']);
       expect(prisma.rentPayment.findMany).toHaveBeenCalledWith(
@@ -139,6 +144,7 @@ describe('RentLedgerService', () => {
     });
 
     it('filters by tenantId for tenant role', async () => {
+      prisma.rentPayment.count.mockResolvedValue(0);
       prisma.rentPayment.findMany.mockResolvedValue([]);
       await service.getRentPayments('tenant-1', ['TENANT']);
       expect(prisma.rentPayment.findMany).toHaveBeenCalledWith(
@@ -231,12 +237,14 @@ describe('RentLedgerService', () => {
   });
 
   describe('getUtilityCharges', () => {
-    it('returns charges scoped by role', async () => {
+    it('returns paginated charges scoped by role', async () => {
+      prisma.utilityCharge.count.mockResolvedValue(1);
       prisma.utilityCharge.findMany.mockResolvedValue([utilityCharge]);
       const result = await service.getUtilityCharges('tenant-1', ['TENANT']);
-      expect(result).toHaveLength(1);
+      expect(result.data).toHaveLength(1);
+      expect(result).toMatchObject({ total: 1, page: 1, limit: 10, totalPages: 1 });
       expect(prisma.utilityCharge.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { tenantId: 'tenant-1' } }),
+        expect.objectContaining({ where: { tenantId: 'tenant-1' }, skip: 0, take: 10 }),
       );
     });
 

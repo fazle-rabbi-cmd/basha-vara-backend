@@ -6,10 +6,12 @@ import {
   HttpStatus,
   Param,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { FavouritesService } from './favourites.service.js';
+import { FavouriteQueryDto } from './dto/favourite-query.dto.js';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../common/guards/roles.guard.js';
 import { Roles } from '../common/decorators/roles.decorator.js';
@@ -24,10 +26,13 @@ export class FavouritesController {
 
   @Get()
   @Roles('TENANT', 'ADMIN', 'SUPER_ADMIN')
-  @ApiOperation({ summary: 'Get list of saved favourite properties for current tenant' })
-  @ApiResponse({ status: 200, description: 'List of favourited properties' })
-  async getMyFavourites(@CurrentUser('id') tenantId: string) {
-    return this.favouritesService.getMyFavourites(tenantId);
+  @ApiOperation({ summary: 'Get paginated saved favourite properties for current tenant' })
+  @ApiResponse({ status: 200, description: 'Paginated list of favourited properties' })
+  async getMyFavourites(
+    @CurrentUser('id') tenantId: string,
+    @Query() query: FavouriteQueryDto,
+  ) {
+    return this.favouritesService.getMyFavourites(tenantId, query);
   }
 
   @Post(':propertyId')

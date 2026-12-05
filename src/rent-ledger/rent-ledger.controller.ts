@@ -6,10 +6,12 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { RentLedgerService } from './rent-ledger.service.js';
+import { RentLedgerQueryDto } from './dto/rent-ledger-query.dto.js';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../common/guards/roles.guard.js';
 import { PermissionsGuard } from '../common/guards/permissions.guard.js';
@@ -42,12 +44,13 @@ export class RentLedgerController {
   }
 
   @Get('rent-payments')
-  @ApiOperation({ summary: 'Get all rent payments for current user' })
-  @ApiResponse({ status: 200, description: 'Rent payments retrieved successfully', type: [RentPaymentResponseDto] })
+  @ApiOperation({ summary: 'Get paginated rent payments for current user' })
+  @ApiResponse({ status: 200, description: 'Paginated rent payments retrieved successfully' })
   async getRentPayments(
     @CurrentUser() user: any,
-  ): Promise<RentPaymentResponseDto[]> {
-    return this.rentLedgerService.getRentPayments(user.id, user.roles);
+    @Query() query: RentLedgerQueryDto,
+  ) {
+    return this.rentLedgerService.getRentPayments(user.id, user.roles, query);
   }
 
   @Get('rent-payments/:id')
@@ -93,12 +96,13 @@ export class RentLedgerController {
   }
 
   @Get('utility-charges')
-  @ApiOperation({ summary: 'Get all utility charges for current user' })
-  @ApiResponse({ status: 200, description: 'Utility charges retrieved successfully', type: [UtilityChargeResponseDto] })
+  @ApiOperation({ summary: 'Get paginated utility charges for current user' })
+  @ApiResponse({ status: 200, description: 'Paginated utility charges retrieved successfully' })
   async getUtilityCharges(
     @CurrentUser() user: any,
-  ): Promise<UtilityChargeResponseDto[]> {
-    return this.rentLedgerService.getUtilityCharges(user.id, user.roles);
+    @Query() query: RentLedgerQueryDto,
+  ) {
+    return this.rentLedgerService.getUtilityCharges(user.id, user.roles, query);
   }
 
   @Get('utility-charges/:id')

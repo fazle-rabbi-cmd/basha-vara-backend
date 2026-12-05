@@ -4,38 +4,60 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { buildPaginatedResult, resolvePagination } from '../common/pagination/pagination.util.js';
+import { FavouriteQueryDto } from './dto/favourite-query.dto.js';
 
 @Injectable()
 export class FavouritesService {
   constructor(private prisma: PrismaService) {}
 
-  async getMyFavourites(tenantId: string) {
-    const favourites = await this.prisma.favourite.findMany({
-      where: { tenantId },
-      orderBy: { createdAt: 'desc' },
-      include: {
-        property: {
-          include: {
-            photos: {
-              orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }],
-            },
-            amenities: {
-              include: { amenity: true },
-            },
-            landlord: {
-              select: {
-                id: true,
-                fullName: true,
-                avatarUrl: true,
-                landlordProfile: true,
+  async getMyFavourites(tenantId: string, query: FavouriteQueryDto = new FavouriteQueryDto()) {
+    const { page, limit, skip } = resolvePagination(query, { defaultLimit: 12 });
+    const where: any = { tenantId };
+    const search = query.search?.trim();
+    if (search) {
+      where.property = {
+        is: {
+          OR: [
+            { title: { contains: search, mode: 'insensitive' } },
+            { area: { contains: search, mode: 'insensitive' } },
+            { addressLine: { contains: search, mode: 'insensitive' } },
+          ],
+        },
+      };
+    }
+
+    const [total, favourites] = await Promise.all([
+      this.prisma.favourite.count({ where }),
+      this.prisma.favourite.findMany({
+        where,
+        skip,
+        take: limit,
+        orderBy: { createdAt: 'desc' },
+        include: {
+          property: {
+            include: {
+              photos: {
+                orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }],
+              },
+              amenities: {
+                include: { amenity: true },
+              },
+              landlord: {
+                select: {
+                  id: true,
+                  fullName: true,
+                  avatarUrl: true,
+                  landlordProfile: true,
+                },
               },
             },
           },
         },
-      },
-    });
+      }),
+    ]);
 
-    return favourites.map((fav) => ({
+    const data = favourites.map((fav) => ({
       favouriteId: fav.id,
       savedAt: fav.createdAt,
       property: {
@@ -44,6 +66,8 @@ export class FavouritesService {
         isFavourited: true,
       },
     }));
+
+    return buildPaginatedResult(data, total, page, limit);
   }
 
   async addFavourite(tenantId: string, propertyId: string) {

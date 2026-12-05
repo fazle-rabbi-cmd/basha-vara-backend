@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
-import { ApplicationStatus, PropertyStatus, UserStatus, VisitStatus } from '@prisma/client';
+import { ApplicationStatus, PropertyStatus, PropertyType, UserStatus, VisitStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { buildPaginatedResult, resolvePagination } from '../common/pagination/pagination.util.js';
 import { randomBytes } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 
@@ -159,12 +160,23 @@ export class AdminService {
       .map(({ name, bn, count, views, favourites }) => ({ name, bn, count, views, favourites }));
   }
 
-  async getProperties(query?: { search?: string; status?: PropertyStatus }) {
+  async getProperties(query?: {
+    search?: string;
+    status?: PropertyStatus;
+    propertyType?: PropertyType;
+    page?: number;
+    limit?: number;
+    pageSize?: number;
+  }) {
+    const { page, limit, skip } = resolvePagination(query, { defaultLimit: 20 });
     const where: any = {};
     if (query?.status) {
       where.status = query.status;
     }
-    if (query?.search) {
+    if (query?.propertyType) {
+      where.propertyType = query.propertyType;
+    }
+    if (query?.search?.trim()) {
       const s = query.search.trim();
       where.OR = [
         { title: { contains: s, mode: 'insensitive' } },
@@ -173,43 +185,50 @@ export class AdminService {
       ];
     }
 
-    const properties = await this.prisma.property.findMany({
-      where,
-      orderBy: { createdAt: 'desc' },
-      include: {
-        photos: {
-          orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }],
-        },
-        amenities: {
-          include: { amenity: true },
-        },
-        landlord: {
-          select: {
-            id: true,
-            fullName: true,
-            email: true,
-            phone: true,
-            avatarUrl: true,
-            landlordProfile: true,
+    const [total, properties] = await Promise.all([
+      this.prisma.property.count({ where }),
+      this.prisma.property.findMany({
+        where,
+        skip,
+        take: limit,
+        orderBy: { createdAt: 'desc' },
+        include: {
+          photos: {
+            orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }],
+          },
+          amenities: {
+            include: { amenity: true },
+          },
+          landlord: {
+            select: {
+              id: true,
+              fullName: true,
+              email: true,
+              phone: true,
+              avatarUrl: true,
+              landlordProfile: true,
+            },
+          },
+          _count: {
+            select: {
+              applications: true,
+              visits: true,
+              favourites: true,
+            },
           },
         },
-        _count: {
-          select: {
-            applications: true,
-            visits: true,
-            favourites: true,
-          },
-        },
-      },
-    });
+      }),
+    ]);
 
-    return properties.map((prop) => ({
+    const data = properties.map((prop) => ({
       ...prop,
       amenities: prop.amenities.map((pa) => pa.amenity),
       applicationCount: prop._count.applications,
       visitCount: prop._count.visits,
       favouriteCount: prop._count.favourites,
     }));
+
+    return buildPaginatedResult(data, total, page, limit);
   }
 
   async updatePropertyStatus(id: string, status: PropertyStatus) {
@@ -233,7 +252,15 @@ export class AdminService {
     });
   }
 
-  async getUsers(query?: { search?: string; role?: string; status?: UserStatus }) {
+  async getUsers(query?: {
+    search?: string;
+    role?: string;
+    status?: UserStatus;
+    page?: number;
+    limit?: number;
+    pageSize?: number;
+  }) {
+    const { page, limit, skip } = resolvePagination(query, { defaultLimit: 20 });
     const where: any = {};
     if (query?.status) {
       where.status = query.status;
@@ -243,7 +270,7 @@ export class AdminService {
         some: { role: { name: query.role } },
       };
     }
-    if (query?.search) {
+    if (query?.search?.trim()) {
       const s = query.search.trim();
       where.OR = [
         { fullName: { contains: s, mode: 'insensitive' } },
@@ -252,28 +279,33 @@ export class AdminService {
       ];
     }
 
-    const users = await this.prisma.user.findMany({
-      where,
-      orderBy: { createdAt: 'desc' },
-      include: {
-        roles: {
-          include: {
-            role: true,
+    const [total, users] = await Promise.all([
+      this.prisma.user.count({ where }),
+      this.prisma.user.findMany({
+        where,
+        skip,
+        take: limit,
+        orderBy: { createdAt: 'desc' },
+        include: {
+          roles: {
+            include: {
+              role: true,
+            },
+          },
+          tenantProfile: true,
+          landlordProfile: true,
+          _count: {
+            select: {
+              properties: true,
+              applicationsMade: true,
+              visitRequestsMade: true,
+            },
           },
         },
-        tenantProfile: true,
-        landlordProfile: true,
-        _count: {
-          select: {
-            properties: true,
-            applicationsMade: true,
-            visitRequestsMade: true,
-          },
-        },
-      },
-    });
+      }),
+    ]);
 
-    return users.map((u) => ({
+    const data = users.map((u) => ({
       id: u.id,
       email: u.email,
       fullName: u.fullName,
@@ -289,6 +321,8 @@ export class AdminService {
       applicationCount: u._count.applicationsMade,
       visitCount: u._count.visitRequestsMade,
     }));
+
+    return buildPaginatedResult(data, total, page, limit);
   }
 
   async updateUserStatus(id: string, status: UserStatus) {
