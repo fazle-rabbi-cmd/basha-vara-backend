@@ -38,6 +38,7 @@ export class UsersService {
   }
 
   async getUserById(userId: string, requestingUserId?: string) {
+    const isOwnProfile = requestingUserId === userId;
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       include: {
@@ -46,7 +47,7 @@ export class UsersService {
             role: true,
           },
         },
-        tenantProfile: true,
+        tenantProfile: isOwnProfile,
         landlordProfile: true,
       },
     });
@@ -54,8 +55,6 @@ export class UsersService {
     if (!user) {
       throw new NotFoundException('User not found');
     }
-
-    const isOwnProfile = requestingUserId === userId;
 
     const email = isOwnProfile
       ? user.email
@@ -92,7 +91,7 @@ export class UsersService {
       phoneVisibility: user.phoneVisibility,
       revealContactAfterMilestone: user.revealContactAfterMilestone,
       roles: user.roles.map((r) => r.role.name),
-      tenantProfile: normalizeTenantProfile(user.tenantProfile),
+      tenantProfile: isOwnProfile ? normalizeTenantProfile(user.tenantProfile) : null,
       landlordProfile: normalizeLandlordProfile(user.landlordProfile),
       createdAt: user.createdAt,
       updatedAt: user.updatedAt,
@@ -161,11 +160,12 @@ export class UsersService {
       publicProfile.tenantInfo = {
         occupation: user.tenantProfile.occupation,
         householdSize: user.tenantProfile.householdSize,
+        hasPets: user.tenantProfile.hasPets,
+        petType: user.tenantProfile.petType,
+        smokingStatus: user.tenantProfile.smokingStatus,
         bio: user.tenantProfile.bio,
         budgetMin: user.tenantProfile.budgetMin?.toString(),
         budgetMax: user.tenantProfile.budgetMax?.toString(),
-        religion: user.tenantProfile.religion,
-        nationality: user.tenantProfile.nationality,
       };
     }
 
@@ -251,6 +251,7 @@ export class UsersService {
         bio: dto.bio,
         religion: dto.religion,
         nationality: dto.nationality,
+        shareProfileWithVisitLandlords: dto.shareProfileWithVisitLandlords ?? false,
       },
       update: {
         ...(dto.occupation !== undefined && { occupation: dto.occupation }),
@@ -270,6 +271,9 @@ export class UsersService {
         ...(dto.bio !== undefined && { bio: dto.bio }),
         ...(dto.religion !== undefined && { religion: dto.religion }),
         ...(dto.nationality !== undefined && { nationality: dto.nationality }),
+        ...(dto.shareProfileWithVisitLandlords !== undefined && {
+          shareProfileWithVisitLandlords: dto.shareProfileWithVisitLandlords,
+        }),
       },
     });
 

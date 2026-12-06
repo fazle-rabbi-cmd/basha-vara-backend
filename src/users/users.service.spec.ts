@@ -65,11 +65,40 @@ describe('UsersService', () => {
         updatedAt: new Date(),
       });
 
-      const result = await service.getUserById(userId);
+      const result = await service.getUserById(userId, userId);
 
       expect(result).toHaveProperty('id', userId);
       expect(result.email).toContain('@');
       expect(result.roles).toContain('TENANT');
+      expect(result.tenantProfile).toEqual({
+        id: 'tenant-1',
+        budgetMin: null,
+        budgetMax: null,
+      });
+    });
+
+    it('does not return the full tenant profile to another user', async () => {
+      mockPrismaService.user.findUnique.mockResolvedValue({
+        id: 'tenant-1',
+        email: 'tenant@example.com',
+        fullName: 'Tenant',
+        phone: null,
+        emailVisibility: 'MASKED',
+        phoneVisibility: 'MASKED',
+        revealContactAfterMilestone: 'NEVER',
+        roles: [{ role: { name: 'TENANT' } }],
+        tenantProfile: { religion: 'Private' },
+        landlordProfile: null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+
+      const result = await service.getUserById('tenant-1', 'landlord-1');
+
+      expect(result.tenantProfile).toBeNull();
+      expect(mockPrismaService.user.findUnique).toHaveBeenCalledWith(expect.objectContaining({
+        include: expect.objectContaining({ tenantProfile: false }),
+      }));
     });
 
     it('should throw NotFoundException for non-existent user', async () => {
@@ -192,6 +221,22 @@ describe('UsersService', () => {
       const result = await service.updateTenantProfile(userId, dto);
 
       expect(result.occupation).toBe(dto.occupation);
+    });
+
+    it('persists full-profile sharing consent', async () => {
+      const userId = 'user-1';
+      mockPrismaService.tenantProfile.upsert.mockResolvedValue({
+        id: 'tenant-1',
+        userId,
+        shareProfileWithVisitLandlords: true,
+      });
+
+      await service.updateTenantProfile(userId, { shareProfileWithVisitLandlords: true });
+
+      expect(mockPrismaService.tenantProfile.upsert).toHaveBeenCalledWith(expect.objectContaining({
+        create: expect.objectContaining({ shareProfileWithVisitLandlords: true }),
+        update: expect.objectContaining({ shareProfileWithVisitLandlords: true }),
+      }));
     });
   });
 

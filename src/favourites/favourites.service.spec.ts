@@ -10,6 +10,7 @@ describe('FavouritesService', () => {
 
   const mockPrismaService = {
     favourite: {
+      count: vi.fn(),
       findMany: vi.fn(),
       findUnique: vi.fn(),
       create: vi.fn(),
@@ -42,8 +43,9 @@ describe('FavouritesService', () => {
   });
 
   describe('getMyFavourites', () => {
-    it('should return all favourites for tenant', async () => {
+    it('should return paginated favourites for tenant', async () => {
       const tenantId = 'tenant-1';
+      mockPrismaService.favourite.count.mockResolvedValue(1);
       mockPrismaService.favourite.findMany.mockResolvedValue([
         {
           id: 'fav-1',
@@ -60,9 +62,10 @@ describe('FavouritesService', () => {
 
       const result = await service.getMyFavourites(tenantId);
 
-      expect(result).toHaveLength(1);
-      expect(result[0]).toHaveProperty('favouriteId', 'fav-1');
-      expect(result[0].property.isFavourited).toBe(true);
+      expect(result.data).toHaveLength(1);
+      expect(result).toMatchObject({ total: 1, page: 1, limit: 12, totalPages: 1 });
+      expect(result.data[0]).toHaveProperty('favouriteId', 'fav-1');
+      expect(result.data[0].property.isFavourited).toBe(true);
     });
   });
 

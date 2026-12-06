@@ -7,6 +7,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   Put,
   Res,
   UseGuards,
@@ -36,6 +37,8 @@ import { Roles } from '../common/decorators/roles.decorator.js';
 import { RequirePermissions } from '../common/decorators/permissions.decorator.js';
 import { CurrentUser, AuthenticatedUser } from '../common/decorators/current-user.decorator.js';
 import { SystemPermission } from '@prisma/client';
+import { LandlordVisitQueryDto } from './dto/landlord-visit-query.dto.js';
+import { TenantVisitQueryDto } from './dto/tenant-visit-query.dto.js';
 
 @ApiTags('Visits')
 @ApiBearerAuth('access-token')
@@ -267,10 +270,13 @@ export class TenantVisitsController {
 
   @Get()
   @Roles('TENANT', 'ADMIN', 'SUPER_ADMIN')
-  @ApiOperation({ summary: 'Get all visit requests submitted by current tenant' })
-  @ApiResponse({ status: 200, description: 'List of tenant visit requests' })
-  async getMyVisits(@CurrentUser('id') tenantId: string) {
-    return this.visitsService.findTenantVisits(tenantId);
+  @ApiOperation({ summary: 'Get paginated visit requests submitted by current tenant' })
+  @ApiResponse({ status: 200, description: 'Paginated list of tenant visit requests' })
+  async getMyVisits(
+    @CurrentUser('id') tenantId: string,
+    @Query() query: TenantVisitQueryDto,
+  ) {
+    return this.visitsService.findTenantVisits(tenantId, query);
   }
 
   @Put(':id')
@@ -297,10 +303,13 @@ export class LandlordVisitsController {
 
   @Get()
   @Roles('LANDLORD', 'ADMIN', 'SUPER_ADMIN')
-  @ApiOperation({ summary: 'Get all visit requests submitted for landlord properties' })
-  @ApiResponse({ status: 200, description: 'List of landlord property visit requests' })
-  async getLandlordVisits(@CurrentUser('id') landlordId: string) {
-    return this.visitsService.findLandlordVisits(landlordId);
+  @ApiOperation({ summary: 'Get a paginated, searchable list of visit requests for landlord properties' })
+  @ApiResponse({ status: 200, description: 'Paginated landlord property visit requests' })
+  async getLandlordVisits(
+    @CurrentUser('id') landlordId: string,
+    @Query() query: LandlordVisitQueryDto,
+  ) {
+    return this.visitsService.findLandlordVisits(landlordId, query);
   }
 }
 

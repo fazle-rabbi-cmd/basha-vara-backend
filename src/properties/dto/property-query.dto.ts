@@ -122,4 +122,12 @@ export class PropertyQueryDto {
   @Min(1)
   @Max(100)
   limit?: number = 12;
+
+  @ApiPropertyOptional({ minimum: 1, maximum: 100, description: 'Alias for limit' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  pageSize?: number;
 }

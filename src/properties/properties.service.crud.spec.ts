@@ -456,16 +456,22 @@ describe('PropertiesService - CRUD Tests', () => {
         },
       ];
 
+      prisma.property.count.mockResolvedValue(2);
       prisma.property.findMany.mockResolvedValue(mockProperties);
 
       const result = await service.findLandlordProperties('landlord-1');
 
-      expect(result).toHaveLength(2);
-      expect(result[0]).toHaveProperty('applicationCount', 2);
-      expect(result[0]).toHaveProperty('visitCount', 5);
-      expect(result[0]).toHaveProperty('favouriteCount', 3);
+      expect(result.data).toHaveLength(2);
+      expect(result.total).toBe(2);
+      expect(result.page).toBe(1);
+      expect(result.limit).toBe(12);
+      expect(result.data[0]).toHaveProperty('applicationCount', 2);
+      expect(result.data[0]).toHaveProperty('visitCount', 5);
+      expect(result.data[0]).toHaveProperty('favouriteCount', 3);
       expect(prisma.property.findMany).toHaveBeenCalledWith({
         where: { landlordId: 'landlord-1' },
+        skip: 0,
+        take: 12,
         orderBy: { createdAt: 'desc' },
         include: expect.any(Object),
       });
@@ -488,27 +494,33 @@ describe('PropertiesService - CRUD Tests', () => {
         },
       ];
 
+      prisma.property.count.mockResolvedValue(1);
       prisma.property.findMany.mockResolvedValue(mockProperties);
 
       const result = await service.findLandlordProperties('landlord-1', 'PUBLISHED' as any);
 
-      expect(result).toHaveLength(1);
+      expect(result.data).toHaveLength(1);
       expect(prisma.property.findMany).toHaveBeenCalledWith({
         where: {
           landlordId: 'landlord-1',
           status: 'PUBLISHED',
         },
+        skip: 0,
+        take: 12,
         orderBy: { createdAt: 'desc' },
         include: expect.any(Object),
       });
     });
 
-    it('should return empty array when no properties exist', async () => {
+    it('should return empty data array when no properties exist', async () => {
+      prisma.property.count.mockResolvedValue(0);
       prisma.property.findMany.mockResolvedValue([]);
 
       const result = await service.findLandlordProperties('landlord-1');
 
-      expect(result).toEqual([]);
+      expect(result.data).toEqual([]);
+      expect(result.total).toBe(0);
+      expect(result.totalPages).toBe(0);
     });
   });
 });

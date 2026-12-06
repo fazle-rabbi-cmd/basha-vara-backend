@@ -16,6 +16,7 @@ import { JwtAuthGuard } from '../common/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../common/guards/roles.guard.js';
 import { Roles } from '../common/decorators/roles.decorator.js';
 import { PropertyStatus, UserStatus } from '@prisma/client';
+import { AdminPropertyQueryDto, AdminUserQueryDto } from './dto/admin-query.dto.js';
 
 @ApiTags('Admin')
 @ApiBearerAuth('access-token')
@@ -33,14 +34,9 @@ export class AdminController {
   }
 
   @Get('properties')
-  @ApiOperation({ summary: 'List all properties for moderation (Moderator, Admin, Super Admin)' })
-  @ApiQuery({ name: 'status', enum: PropertyStatus, required: false })
-  @ApiQuery({ name: 'search', type: String, required: false })
-  async getProperties(
-    @Query('status') status?: PropertyStatus,
-    @Query('search') search?: string,
-  ) {
-    return this.adminService.getProperties({ status, search });
+  @ApiOperation({ summary: 'List paginated properties for moderation (Moderator, Admin, Super Admin)' })
+  async getProperties(@Query() query: AdminPropertyQueryDto) {
+    return this.adminService.getProperties(query);
   }
 
   @Patch('properties/:id/status')
@@ -53,16 +49,9 @@ export class AdminController {
   }
 
   @Get('users')
-  @ApiOperation({ summary: 'List all platform users with role and activity metadata (Admin only)' })
-  @ApiQuery({ name: 'role', type: String, required: false })
-  @ApiQuery({ name: 'status', enum: UserStatus, required: false })
-  @ApiQuery({ name: 'search', type: String, required: false })
-  async getUsers(
-    @Query('role') role?: string,
-    @Query('status') status?: UserStatus,
-    @Query('search') search?: string,
-  ) {
-    return this.adminService.getUsers({ role, status, search });
+  @ApiOperation({ summary: 'List paginated platform users with role and activity metadata (Admin only)' })
+  async getUsers(@Query() query: AdminUserQueryDto) {
+    return this.adminService.getUsers(query);
   }
 
   @Patch('users/:id/status')

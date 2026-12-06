@@ -7,10 +7,11 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags, ApiQuery } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { NotificationsService } from './notifications.service.js';
+import { NotificationQueryDto } from './dto/notification-query.dto.js';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard.js';
-import { CurrentUser, AuthenticatedUser } from '../common/decorators/current-user.decorator.js';
+import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 
 @ApiTags('Notifications')
 @ApiBearerAuth('access-token')
@@ -20,14 +21,13 @@ export class NotificationsController {
   constructor(private readonly notificationsService: NotificationsService) {}
 
   @Get()
-  @ApiOperation({ summary: 'Get user notifications' })
-  @ApiQuery({ name: 'unreadOnly', required: false, type: Boolean })
-  @ApiResponse({ status: 200, description: 'List of notifications' })
+  @ApiOperation({ summary: 'Get paginated user notifications' })
+  @ApiResponse({ status: 200, description: 'Paginated list of notifications' })
   async getNotifications(
     @CurrentUser('id') userId: string,
-    @Query('unreadOnly') unreadOnly?: string,
+    @Query() query: NotificationQueryDto,
   ) {
-    return this.notificationsService.getUserNotifications(userId, unreadOnly === 'true');
+    return this.notificationsService.getUserNotifications(userId, query);
   }
 
   @Get('unread-count')

@@ -400,8 +400,9 @@ describe('PropertiesService', () => {
   });
 
   describe('findLandlordProperties', () => {
-    it('should return all properties for landlord', async () => {
+    it('should return paginated properties for landlord', async () => {
       const landlordId = 'landlord-1';
+      mockPrismaService.property.count.mockResolvedValue(1);
       mockPrismaService.property.findMany.mockResolvedValue([
         {
           id: 'prop-1',
@@ -413,14 +414,16 @@ describe('PropertiesService', () => {
 
       const result = await service.findLandlordProperties(landlordId);
 
-      expect(result).toHaveLength(1);
-      expect(result[0]).toHaveProperty('applicationCount', 2);
-      expect(result[0]).toHaveProperty('visitCount', 3);
-      expect(result[0]).toHaveProperty('favouriteCount', 5);
+      expect(result.data).toHaveLength(1);
+      expect(result).toMatchObject({ total: 1, page: 1, limit: 12, totalPages: 1 });
+      expect(result.data[0]).toHaveProperty('applicationCount', 2);
+      expect(result.data[0]).toHaveProperty('visitCount', 3);
+      expect(result.data[0]).toHaveProperty('favouriteCount', 5);
     });
 
     it('should filter by status when provided', async () => {
       const landlordId = 'landlord-1';
+      mockPrismaService.property.count.mockResolvedValue(0);
       mockPrismaService.property.findMany.mockResolvedValue([]);
 
       await service.findLandlordProperties(landlordId, PropertyStatus.PUBLISHED);

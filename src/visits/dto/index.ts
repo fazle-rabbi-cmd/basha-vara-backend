@@ -10,3 +10,5 @@ export * from './availability.dto.js';
 export * from './verify-check-in.dto.js';
 export * from './confirm-video-call.dto.js';
 export * from './report-landlord-no-show.dto.js';
+export * from './landlord-visit-query.dto.js';
+export * from './tenant-visit-query.dto.js';

@@ -105,4 +105,12 @@ export class UpdateTenantProfileDto {
   @IsOptional()
   @IsString()
   homeDistrict?: string;
+
+  @ApiPropertyOptional({
+    example: false,
+    description: 'Whether to share the full tenant profile with landlords for active visit requests',
+  })
+  @IsOptional()
+  @IsBoolean()
+  shareProfileWithVisitLandlords?: boolean;
 }
