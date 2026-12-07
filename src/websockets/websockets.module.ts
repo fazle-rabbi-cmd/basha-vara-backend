@@ -3,6 +3,8 @@ import { MessagingGateway } from './gateway.gateway.js';
 import { MessagesModule } from '../messages/messages.module.js';
 import { JwtModule } from '@nestjs/jwt';
 import { ConfigModule, ConfigService } from '@nestjs/config';
+import { APP_INTERCEPTOR } from '@nestjs/core';
+import { DataSyncInterceptor } from './data-sync.interceptor.js';
 
 @Module({
   imports: [
@@ -21,7 +23,13 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
       }),
     }),
   ],
-  providers: [MessagingGateway],
+  providers: [
+    MessagingGateway,
+    {
+      provide: APP_INTERCEPTOR,
+      useClass: DataSyncInterceptor,
+    },
+  ],
   exports: [MessagingGateway],
 })
 export class WebSocketsModule {}

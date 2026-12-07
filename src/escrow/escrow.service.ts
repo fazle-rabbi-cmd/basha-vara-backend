@@ -1,16 +1,18 @@
 import { Injectable, NotFoundException, BadRequestException, ForbiddenException, Inject } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { EscrowActionDto, ReleaseEscrowDto, RefundEscrowDto, DisputeEscrowDto, EscrowResponseDto } from './dto/escrow.dto.js';
-import { EscrowStatus, PaymentStatus, PaymentType } from '@prisma/client';
+import { EscrowStatus, NotificationType, PaymentStatus, PaymentType } from '@prisma/client';
 import { LedgerService, LedgerAccountType, LedgerEntryType } from '../payments/ledger.service.js';
 import type { PaymentProvider } from '../payments/providers/payment-provider.interface.js';
 import { WORKFLOW_CONFIG } from '../config/workflow.config.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 
 @Injectable()
 export class EscrowService {
   constructor(
     private prisma: PrismaService,
     private ledgerService: LedgerService,
+    private notificationsService: NotificationsService,
     @Inject('PAYMENT_PROVIDER') private paymentProvider: PaymentProvider,
   ) {}
 
@@ -88,15 +90,15 @@ export class EscrowService {
       );
     }
 
-    await this.prisma.notification.create({
-      data: {
-        userId: payment.application?.tenantId,
-        type: 'ESCROW_RELEASED',
-        title: 'Escrow Released',
-        message: `Your escrow payment of ${payment.amount} BDT has been released to the landlord`,
-        data: { paymentId: payment.id, amount: payment.amount },
-      },
-    });
+    if (payment.application?.tenantId) {
+      await this.notificationsService.create(
+        payment.application.tenantId,
+        NotificationType.ESCROW_RELEASED,
+        'Escrow Released',
+        `Your escrow payment of ${payment.amount} BDT has been released to the landlord`,
+        { paymentId: payment.id, amount: payment.amount },
+      );
+    }
 
     return this.mapToResponse(updatedPayment);
   }
@@ -142,15 +144,13 @@ export class EscrowService {
     }
 
     if (isTenant) {
-      await this.prisma.notification.create({
-        data: {
-          userId,
-          type: 'ESCROW_REFUNDED',
-          title: 'Escrow Refunded',
-          message: `Your escrow payment of ${payment.amount} BDT has been refunded`,
-          data: { paymentId: payment.id, amount: payment.amount },
-        },
-      });
+      await this.notificationsService.create(
+        userId,
+        NotificationType.ESCROW_REFUNDED,
+        'Escrow Refunded',
+        `Your escrow payment of ${payment.amount} BDT has been refunded`,
+        { paymentId: payment.id, amount: payment.amount },
+      );
     }
 
     return this.mapToResponse(updatedPayment);
@@ -188,15 +188,13 @@ export class EscrowService {
 
     const otherUserId = isTenant ? payment.application?.property?.landlordId : payment.application?.tenantId;
     if (otherUserId) {
-      await this.prisma.notification.create({
-        data: {
-          userId: otherUserId,
-          type: 'ESCROW_DISPUTED',
-          title: 'Escrow Disputed',
-          message: `An escrow payment of ${payment.amount} BDT has been disputed`,
-          data: { paymentId: payment.id, amount: payment.amount },
-        },
-      });
+      await this.notificationsService.create(
+        otherUserId,
+        NotificationType.ESCROW_DISPUTED,
+        'Escrow Disputed',
+        `An escrow payment of ${payment.amount} BDT has been disputed`,
+        { paymentId: payment.id, amount: payment.amount },
+      );
     }
 
     return this.mapToResponse(updatedPayment);
@@ -265,27 +263,23 @@ export class EscrowService {
     });
 
     if (payment.application?.tenantId) {
-      await this.prisma.notification.create({
-        data: {
-          userId: payment.application.tenantId,
-          type: 'ESCROW_RESOLVED',
-          title: 'Escrow Dispute Resolved',
-          message: `Your escrow dispute has been resolved: ${resolution}`,
-          data: { paymentId: payment.id, resolution },
-        },
-      });
+      await this.notificationsService.create(
+        payment.application.tenantId,
+        NotificationType.ESCROW_RESOLVED,
+        'Escrow Dispute Resolved',
+        `Your escrow dispute has been resolved: ${resolution}`,
+        { paymentId: payment.id, resolution },
+      );
     }
 
     if (payment.application?.property?.landlordId) {
-      await this.prisma.notification.create({
-        data: {
-          userId: payment.application.property.landlordId,
-          type: 'ESCROW_RESOLVED',
-          title: 'Escrow Dispute Resolved',
-          message: `Your escrow dispute has been resolved: ${resolution}`,
-          data: { paymentId: payment.id, resolution },
-        },
-      });
+      await this.notificationsService.create(
+        payment.application.property.landlordId,
+        NotificationType.ESCROW_RESOLVED,
+        'Escrow Dispute Resolved',
+        `Your escrow dispute has been resolved: ${resolution}`,
+        { paymentId: payment.id, resolution },
+      );
     }
 
     return this.mapToResponse(updatedPayment);

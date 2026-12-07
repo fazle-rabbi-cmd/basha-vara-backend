@@ -2,10 +2,14 @@ import { Injectable, NotFoundException, BadRequestException, ForbiddenException 
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CreateReportDto, ResolveReportDto, ReportResponseDto } from './dto/report.dto.js';
 import { ReportStatus, NotificationType } from '@prisma/client';
+import { NotificationsService } from '../notifications/notifications.service.js';
 
 @Injectable()
 export class ReportService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private notificationsService: NotificationsService,
+  ) {}
 
   async createReport(userId: string, dto: CreateReportDto): Promise<ReportResponseDto> {
     // Validate target exists
@@ -145,15 +149,13 @@ export class ReportService {
     });
 
     // Notify reporter
-    await this.prisma.notification.create({
-      data: {
-        userId: report.reporterId,
-        type: NotificationType.REPORT_RESOLVED,
-        title: `Report ${dto.status}`,
-        message: `Your report has been ${dto.status.toLowerCase()}. ${dto.resolution || ''}`,
-        data: { reportId, status: dto.status, resolution: dto.resolution },
-      },
-    });
+    await this.notificationsService.create(
+      report.reporterId,
+      NotificationType.REPORT_RESOLVED,
+      `Report ${dto.status}`,
+      `Your report has been ${dto.status.toLowerCase()}. ${dto.resolution || ''}`,
+      { reportId, status: dto.status, resolution: dto.resolution },
+    );
 
     return this.mapToResponse(updated);
   }
@@ -192,15 +194,13 @@ export class ReportService {
     });
 
     for (const admin of admins) {
-      await this.prisma.notification.create({
-        data: {
-          userId: admin.userId,
-          type: NotificationType.NEW_REPORT,
-          title: 'New Report Submitted',
-          message: `A new ${report.targetType.toLowerCase()} report has been submitted. Reason: ${report.reason}`,
-          data: { reportId: report.id, targetType: report.targetType, targetId: report.targetId },
-        },
-      });
+      await this.notificationsService.create(
+        admin.userId,
+        NotificationType.NEW_REPORT,
+        'New Report Submitted',
+        `A new ${report.targetType.toLowerCase()} report has been submitted. Reason: ${report.reason}`,
+        { reportId: report.id, targetType: report.targetType, targetId: report.targetId },
+      );
     }
   }
 

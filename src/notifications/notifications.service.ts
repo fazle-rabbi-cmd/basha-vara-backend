@@ -4,12 +4,14 @@ import { NotificationType } from '@prisma/client';
 import { PushNotificationsService } from '../push-notifications/push-notifications.service.js';
 import { buildPaginatedResult, resolvePagination } from '../common/pagination/pagination.util.js';
 import { NotificationQueryDto } from './dto/notification-query.dto.js';
+import { MessagingGateway } from '../websockets/gateway.gateway.js';
 
 @Injectable()
 export class NotificationsService {
   constructor(
     private prisma: PrismaService,
     private pushNotificationsService: PushNotificationsService,
+    private messagingGateway: MessagingGateway,
   ) {}
 
   async create(userId: string, type: NotificationType, title: string, message: string, data?: any) {
@@ -22,6 +24,16 @@ export class NotificationsService {
         data: data || {},
       },
     });
+
+    // Get updated unread count
+    const unreadCount = await this.getUnreadCount(userId);
+
+    // Emit WebSocket event for real-time update
+    try {
+      this.messagingGateway.notifyNewNotification(userId, notification, unreadCount);
+    } catch (error) {
+      console.error('Failed to emit notification WebSocket event:', error);
+    }
 
     // Send push notification
     try {
@@ -118,20 +130,41 @@ export class NotificationsService {
       throw new Error('Access denied');
     }
 
-    return this.prisma.notification.update({
+    const updated = await this.prisma.notification.update({
       where: { id: notificationId },
       data: { isRead: true },
     });
+
+    // Get updated unread count
+    const unreadCount = await this.getUnreadCount(userId);
+
+    // Emit WebSocket event for real-time sync across tabs
+    try {
+      this.messagingGateway.notifyNotificationRead(userId, notificationId, unreadCount);
+    } catch (error) {
+      console.error('Failed to emit notification read WebSocket event:', error);
+    }
+
+    return updated;
   }
 
   async markAllAsRead(userId: string) {
-    return this.prisma.notification.updateMany({
+    const result = await this.prisma.notification.updateMany({
       where: {
         userId,
         isRead: false,
       },
       data: { isRead: true },
     });
+
+    // Emit WebSocket event for real-time sync across tabs
+    try {
+      this.messagingGateway.notifyAllNotificationsRead(userId);
+    } catch (error) {
+      console.error('Failed to emit notification read-all WebSocket event:', error);
+    }
+
+    return result;
   }
 
   async deleteNotification(notificationId: string, userId: string) {
