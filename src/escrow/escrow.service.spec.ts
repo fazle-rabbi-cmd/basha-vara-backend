@@ -10,10 +10,12 @@ import { EscrowService } from './escrow.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { LedgerService } from '../payments/ledger.service.js';
 import { PaymentProvider } from '../payments/providers/payment-provider.interface.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 
 describe('EscrowService', () => {
   let service: EscrowService;
   let prisma: any;
+  let notificationsService: any;
 
   const makePayment = (overrides: Record<string, any> = {}) => ({
     id: 'pay-1',
@@ -51,8 +53,11 @@ describe('EscrowService', () => {
         findMany: vi.fn(),
         update: vi.fn(),
       },
-      notification: { create: vi.fn() },
       userRole: { findMany: vi.fn() },
+    };
+
+    const mockNotificationsService = {
+      create: vi.fn().mockResolvedValue(undefined),
     };
 
     const mockLedgerService = {
@@ -89,12 +94,14 @@ describe('EscrowService', () => {
         EscrowService,
         { provide: PrismaService, useValue: mockPrisma },
         { provide: LedgerService, useValue: mockLedgerService },
+        { provide: NotificationsService, useValue: mockNotificationsService },
         { provide: 'PAYMENT_PROVIDER', useValue: mockPaymentProvider },
       ],
     }).compile();
 
     service = module.get<EscrowService>(EscrowService);
     prisma = module.get(PrismaService);
+    notificationsService = module.get(NotificationsService);
   });
 
   afterEach(() => vi.clearAllMocks());
@@ -154,12 +161,9 @@ describe('EscrowService', () => {
           releaseReason: 'Lease signed',
         }),
       });
-      expect(prisma.notification.create).toHaveBeenCalledWith({
-        data: expect.objectContaining({
-          userId: 'tenant-1',
-          type: 'ESCROW_RELEASED',
-        }),
-      });
+      expect(notificationsService.create).toHaveBeenCalledWith(
+        'tenant-1', 'ESCROW_RELEASED', expect.any(String), expect.any(String), expect.any(Object),
+      );
     });
 
     it('throws NotFoundException for missing payment', async () => {
@@ -205,9 +209,9 @@ describe('EscrowService', () => {
           status: PaymentStatus.REFUNDED,
         }),
       });
-      expect(prisma.notification.create).toHaveBeenCalledWith({
-        data: expect.objectContaining({ userId: 'tenant-1', type: 'ESCROW_REFUNDED' }),
-      });
+      expect(notificationsService.create).toHaveBeenCalledWith(
+        'tenant-1', 'ESCROW_REFUNDED', expect.any(String), expect.any(String), expect.any(Object),
+      );
     });
 
     it('allows admin to refund without tenant notification', async () => {
@@ -217,7 +221,7 @@ describe('EscrowService', () => {
 
       await service.refundEscrow('admin-1', { paymentId: 'pay-1' } as any);
 
-      expect(prisma.notification.create).not.toHaveBeenCalled();
+      expect(notificationsService.create).not.toHaveBeenCalled();
     });
 
     it('rejects refund by unrelated user', async () => {
@@ -256,9 +260,9 @@ describe('EscrowService', () => {
           releaseReason: 'Landlord not responding',
         }),
       });
-      expect(prisma.notification.create).toHaveBeenCalledWith({
-        data: expect.objectContaining({ userId: 'landlord-1', type: 'ESCROW_DISPUTED' }),
-      });
+      expect(notificationsService.create).toHaveBeenCalledWith(
+        'landlord-1', 'ESCROW_DISPUTED', expect.any(String), expect.any(String), expect.any(Object),
+      );
     });
 
     it('landlord can dispute and notifies tenant', async () => {
@@ -272,9 +276,9 @@ describe('EscrowService', () => {
         disputeReason: 'Tenant violated lease',
       } as any);
 
-      expect(prisma.notification.create).toHaveBeenCalledWith({
-        data: expect.objectContaining({ userId: 'tenant-1' }),
-      });
+      expect(notificationsService.create).toHaveBeenCalledWith(
+        'tenant-1', 'ESCROW_DISPUTED', expect.any(String), expect.any(String), expect.any(Object),
+      );
     });
 
     it('rejects dispute by unrelated user', async () => {
@@ -316,7 +320,7 @@ describe('EscrowService', () => {
           releaseReason: 'Dispute resolved in favor of landlord',
         }),
       });
-      expect(prisma.notification.create).toHaveBeenCalledTimes(2);
+      expect(notificationsService.create).toHaveBeenCalledTimes(2);
     });
 
     it('admin can resolve dispute with refund', async () => {

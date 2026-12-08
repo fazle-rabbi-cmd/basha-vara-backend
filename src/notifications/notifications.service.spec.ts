@@ -3,11 +3,13 @@ import { vi } from 'vitest';
 import { NotificationsService } from './notifications.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { PushNotificationsService } from '../push-notifications/push-notifications.service.js';
+import { MessagingGateway } from '../websockets/gateway.gateway.js';
 
 describe('NotificationsService', () => {
   let service: NotificationsService;
   let prisma: any;
   let pushNotificationsService: any;
+  let messagingGateway: any;
 
   beforeEach(async () => {
     const mockPrisma = {
@@ -26,6 +28,12 @@ describe('NotificationsService', () => {
       sendPushNotification: vi.fn(),
     };
 
+    const mockMessagingGateway = {
+      notifyNewNotification: vi.fn(),
+      notifyNotificationRead: vi.fn(),
+      notifyAllNotificationsRead: vi.fn(),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         NotificationsService,
@@ -37,12 +45,17 @@ describe('NotificationsService', () => {
           provide: PushNotificationsService,
           useValue: mockPushNotifications,
         },
+        {
+          provide: MessagingGateway,
+          useValue: mockMessagingGateway,
+        },
       ],
     }).compile();
 
     service = module.get<NotificationsService>(NotificationsService);
     prisma = module.get(PrismaService);
     pushNotificationsService = module.get(PushNotificationsService);
+    messagingGateway = module.get(MessagingGateway);
   });
 
   describe('create', () => {
@@ -59,6 +72,7 @@ describe('NotificationsService', () => {
       };
 
       prisma.notification.create.mockResolvedValue(mockNotification);
+      prisma.notification.count.mockResolvedValue(1);
       pushNotificationsService.sendPushNotification.mockResolvedValue(true);
 
       const result = await service.create('user-1', 'INFO', 'Test Notification', 'Test message');
@@ -74,6 +88,7 @@ describe('NotificationsService', () => {
         },
       });
       expect(pushNotificationsService.sendPushNotification).toHaveBeenCalled();
+      expect(messagingGateway.notifyNewNotification).toHaveBeenCalledWith('user-1', mockNotification, 1);
     });
 
     it('should handle push notification failure gracefully', async () => {

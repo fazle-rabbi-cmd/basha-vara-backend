@@ -29,6 +29,41 @@ export class MessagingGateway implements OnGatewayConnection, OnGatewayDisconnec
     private messagesService: MessagesService,
   ) {}
 
+  notifyNewNotification(userId: string, notification: any, unreadCount: number) {
+    this.server.to(`user-${userId}`).emit('notification:new', {
+      notification,
+      unreadCount,
+    });
+  }
+
+  notifyNotificationRead(userId: string, notificationId: string, unreadCount: number) {
+    this.server.to(`user-${userId}`).emit('notification:read', {
+      notificationId,
+      unreadCount,
+    });
+  }
+
+  notifyAllNotificationsRead(userId: string) {
+    this.server.to(`user-${userId}`).emit('notification:read-all', {
+      unreadCount: 0,
+    });
+  }
+
+  notifyDataChanged(userId: string, endpoint: string, method: string) {
+    this.server.to(`user-${userId}`).emit('data:changed', { endpoint, method });
+  }
+
+  notifyNewMessage(message: { senderId: string; receiverId: string }) {
+    const rooms = new Set([`user-${message.senderId}`, `user-${message.receiverId}`]);
+    for (const room of rooms) {
+      this.server.to(room).emit('new-message', message);
+    }
+  }
+
+  notifyMessagesRead(senderId: string, receiverId: string) {
+    this.server.to(`user-${senderId}`).emit('messages-read', { senderId, receiverId });
+  }
+
   async handleConnection(client: Socket) {
     try {
       const token = client.handshake.auth.token;

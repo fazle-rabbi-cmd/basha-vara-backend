@@ -3,12 +3,14 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { CreateRentPaymentDto, AcknowledgePaymentDto, RentPaymentResponseDto } from './dto/rent-payment.dto.js';
 import { TrustScoreService, TrustEventType } from './trust-score.service.js';
 import { NotificationType } from '@prisma/client';
+import { NotificationsService } from '../notifications/notifications.service.js';
 
 @Injectable()
 export class RentPaymentService {
   constructor(
     private prisma: PrismaService,
     private trustScoreService: TrustScoreService,
+    private notificationsService: NotificationsService,
   ) {}
 
   async createRentPayment(userId: string, dto: CreateRentPaymentDto): Promise<RentPaymentResponseDto> {
@@ -64,15 +66,13 @@ export class RentPaymentService {
     });
 
     // Notify tenant to acknowledge payment
-    await this.prisma.notification.create({
-      data: {
-        userId: lease.tenantId,
-        type: NotificationType.RENT_PAYMENT_RECORDED,
-        title: 'Rent Payment Recorded',
-        message: `A rent payment of ${dto.amount} BDT has been recorded for ${lease.property.title}. Please acknowledge if correct.`,
-        data: { paymentId: payment.id, amount: dto.amount, leaseId: dto.leaseId },
-      },
-    });
+    await this.notificationsService.create(
+      lease.tenantId,
+      NotificationType.RENT_PAYMENT_RECORDED,
+      'Rent Payment Recorded',
+      `A rent payment of ${dto.amount} BDT has been recorded for ${lease.property.title}. Please acknowledge if correct.`,
+      { paymentId: payment.id, amount: dto.amount, leaseId: dto.leaseId },
+    );
 
     return this.mapToResponse(payment);
   }
@@ -140,15 +140,13 @@ export class RentPaymentService {
     );
 
     // Notify landlord
-    await this.prisma.notification.create({
-      data: {
-        userId: payment.landlordId,
-        type: NotificationType.RENT_PAYMENT_ACKNOWLEDGED,
-        title: 'Rent Payment Acknowledged',
-        message: `Tenant has acknowledged the rent payment of ${payment.amount} BDT for ${payment.property.title}`,
-        data: { paymentId: payment.id, amount: payment.amount },
-      },
-    });
+    await this.notificationsService.create(
+      payment.landlordId,
+      NotificationType.RENT_PAYMENT_ACKNOWLEDGED,
+      'Rent Payment Acknowledged',
+      `Tenant has acknowledged the rent payment of ${payment.amount} BDT for ${payment.property.title}`,
+      { paymentId: payment.id, amount: payment.amount },
+    );
 
     return this.mapToResponse(updated);
   }
@@ -202,15 +200,13 @@ export class RentPaymentService {
     });
 
     // Notify landlord
-    await this.prisma.notification.create({
-      data: {
-        userId: payment.landlordId,
-        type: NotificationType.RENT_PAYMENT_DISPUTED,
-        title: 'Rent Payment Disputed',
-        message: `Tenant has disputed the rent payment of ${payment.amount} BDT for ${payment.property.title}. Reason: ${reason}`,
-        data: { paymentId: payment.id, amount: payment.amount, reason },
-      },
-    });
+    await this.notificationsService.create(
+      payment.landlordId,
+      NotificationType.RENT_PAYMENT_DISPUTED,
+      'Rent Payment Disputed',
+      `Tenant has disputed the rent payment of ${payment.amount} BDT for ${payment.property.title}. Reason: ${reason}`,
+      { paymentId: payment.id, amount: payment.amount, reason },
+    );
 
     return this.mapToResponse(updated);
   }

@@ -5,6 +5,7 @@ import { RegisterDeviceTokenDto, SendPushNotificationDto, PushNotificationRespon
 import { initializeApp, getApps, App } from 'firebase-admin/app';
 import { getMessaging, Messaging } from 'firebase-admin/messaging';
 import { cert } from 'firebase-admin/app';
+import * as fs from 'fs';
 
 @Injectable()
 export class PushNotificationsService implements OnModuleInit {
@@ -26,7 +27,6 @@ export class PushNotificationsService implements OnModuleInit {
       const serviceAccountPath = this.configService.get('FIREBASE_SERVICE_ACCOUNT_PATH');
 
       if (serviceAccountPath) {
-        const fs = require('fs');
         if (fs.existsSync(serviceAccountPath)) {
           const serviceAccount = JSON.parse(fs.readFileSync(serviceAccountPath, 'utf8'));
           const apps = getApps();

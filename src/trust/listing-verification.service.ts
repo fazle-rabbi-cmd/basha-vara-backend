@@ -2,10 +2,14 @@ import { Injectable, NotFoundException, BadRequestException, ForbiddenException 
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ListingVerificationDto, ListingVerificationResponseDto } from './dto/listing-verification.dto.js';
 import { ListingVerificationStatus, NotificationType } from '@prisma/client';
+import { NotificationsService } from '../notifications/notifications.service.js';
 
 @Injectable()
 export class ListingVerificationService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private notificationsService: NotificationsService,
+  ) {}
 
   async submitVerification(userId: string, dto: ListingVerificationDto): Promise<ListingVerificationResponseDto> {
     const property = await this.prisma.property.findUnique({
@@ -72,15 +76,13 @@ export class ListingVerificationService {
 
       if (duplicates.length > 0) {
         // Flag for admin review
-        await this.prisma.notification.create({
-          data: {
-            userId: userId,
-            type: NotificationType.LISTING_VERIFICATION_DUPLICATE,
-            title: 'Duplicate Document Detected',
-            message: 'Your document appears to be similar to an existing verified document. Please contact support.',
-            data: { verificationId: verification.id, duplicates: duplicates.length },
-          },
-        });
+        await this.notificationsService.create(
+          userId,
+          NotificationType.LISTING_VERIFICATION_DUPLICATE,
+          'Duplicate Document Detected',
+          'Your document appears to be similar to an existing verified document. Please contact support.',
+          { verificationId: verification.id, duplicates: duplicates.length },
+        );
       }
     }
 
@@ -175,17 +177,15 @@ export class ListingVerificationService {
     });
 
     // Notify landlord
-    await this.prisma.notification.create({
-      data: {
-        userId: verification.landlordId,
-        type: NotificationType.LISTING_VERIFICATION_REVIEWED,
-        title: `Listing Verification ${status}`,
-        message: status === ListingVerificationStatus.APPROVED
-          ? 'Your listing verification has been approved!'
-          : `Your listing verification has been rejected: ${rejectionReason || 'No reason provided'}`,
-        data: { verificationId, status, rejectionReason },
-      },
-    });
+    await this.notificationsService.create(
+      verification.landlordId,
+      NotificationType.LISTING_VERIFICATION_REVIEWED,
+      `Listing Verification ${status}`,
+      status === ListingVerificationStatus.APPROVED
+        ? 'Your listing verification has been approved!'
+        : `Your listing verification has been rejected: ${rejectionReason || 'No reason provided'}`,
+      { verificationId, status, rejectionReason },
+    );
 
     return this.mapToResponse(updated);
   }

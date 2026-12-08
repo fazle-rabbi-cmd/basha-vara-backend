@@ -1,8 +1,9 @@
 import { Injectable, Logger, Inject } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { PgBossService } from '../pg-boss/pg-boss.service.js';
-import { EscrowStatus, PaymentStatus } from '@prisma/client';
+import { EscrowStatus, NotificationType, PaymentStatus } from '@prisma/client';
 import type { PaymentProvider } from '../payments/providers/payment-provider.interface.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 
 @Injectable()
 export class EscrowReconciliationWorker {
@@ -11,6 +12,7 @@ export class EscrowReconciliationWorker {
   constructor(
     private readonly prisma: PrismaService,
     private readonly pgBoss: PgBossService,
+    private readonly notificationsService: NotificationsService,
     @Inject('PAYMENT_PROVIDER') private paymentProvider: PaymentProvider,
   ) {}
 
@@ -132,15 +134,13 @@ export class EscrowReconciliationWorker {
     });
 
     for (const admin of admins) {
-      await this.prisma.notification.create({
-        data: {
-          userId: admin.userId,
-          type: 'SYSTEM',
-          title: 'Escrow Reconciliation Alert',
-          message: `Daily reconciliation found ${discrepancyCount} discrepancies. Please review.`,
-          data: { discrepancyCount },
-        },
-      });
+      await this.notificationsService.create(
+        admin.userId,
+        NotificationType.SYSTEM,
+        'Escrow Reconciliation Alert',
+        `Daily reconciliation found ${discrepancyCount} discrepancies. Please review.`,
+        { discrepancyCount },
+      );
     }
   }
 }

@@ -2,10 +2,14 @@ import { Injectable, NotFoundException, BadRequestException, ForbiddenException 
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CreateReviewDto, ReviewResponseDto } from './dto/review.dto.js';
 import { LeaseStatus, VisitStatus, NotificationType } from '@prisma/client';
+import { NotificationsService } from '../notifications/notifications.service.js';
 
 @Injectable()
 export class ReviewService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private notificationsService: NotificationsService,
+  ) {}
 
   async createReview(userId: string, dto: CreateReviewDto): Promise<ReviewResponseDto> {
     // Validate rating
@@ -128,15 +132,13 @@ export class ReviewService {
     });
 
     // Notify reviewee
-    await this.prisma.notification.create({
-      data: {
-        userId: revieweeId,
-        type: NotificationType.NEW_REVIEW,
-        title: 'New Review Received',
-        message: `You received a ${dto.rating}-star review for ${review.property.title}`,
-        data: { reviewId: review.id, rating: dto.rating, propertyId: dto.propertyId },
-      },
-    });
+    await this.notificationsService.create(
+      revieweeId,
+      NotificationType.NEW_REVIEW,
+      'New Review Received',
+      `You received a ${dto.rating}-star review for ${review.property.title}`,
+      { reviewId: review.id, rating: dto.rating, propertyId: dto.propertyId },
+    );
 
     return this.mapToResponse(review);
   }
