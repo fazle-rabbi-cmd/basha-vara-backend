@@ -76,46 +76,44 @@ export class ApplicationsService {
       throw new BadRequestException('You already have an active application submitted for this property');
     }
 
-    // Require verified visit for application submission (mandatory policy)
-    if (!dto.verifiedVisitId) {
-      throw new BadRequestException('A verified visit is required to submit an application');
-    }
+    // If verifiedVisitId is provided, validate it for priority application
+    if (dto.verifiedVisitId) {
+      const verifiedVisit = await this.prisma.visitRequest.findUnique({
+        where: { id: dto.verifiedVisitId },
+      });
 
-    const verifiedVisit = await this.prisma.visitRequest.findUnique({
-      where: { id: dto.verifiedVisitId },
-    });
+      if (!verifiedVisit) {
+        throw new NotFoundException('Verified visit not found');
+      }
 
-    if (!verifiedVisit) {
-      throw new NotFoundException('Verified visit not found');
-    }
+      if (verifiedVisit.tenantId !== tenantId) {
+        throw new BadRequestException('You can only use your own verified visits');
+      }
 
-    if (verifiedVisit.tenantId !== tenantId) {
-      throw new BadRequestException('You can only use your own verified visits');
-    }
+      if (verifiedVisit.propertyId !== propertyId) {
+        throw new BadRequestException('Verified visit must be for this property');
+      }
 
-    if (verifiedVisit.propertyId !== propertyId) {
-      throw new BadRequestException('Verified visit must be for this property');
-    }
+      if (verifiedVisit.status !== VisitStatus.COMPLETED || !verifiedVisit.visitVerifiedAt) {
+        throw new BadRequestException('Visit must be completed and verified before application');
+      }
 
-    if (verifiedVisit.status !== VisitStatus.COMPLETED || !verifiedVisit.visitVerifiedAt) {
-      throw new BadRequestException('Visit must be completed and verified before application');
-    }
+      // Check if verified visitor status is still valid (not expired)
+      const now = new Date();
+      const verifiedAt = verifiedVisit.visitVerifiedAt || verifiedVisit.createdAt;
+      const expiryTime = new Date(verifiedAt.getTime() + WORKFLOW_CONFIG.verification.verifiedVisitorExpiryDays * 24 * 60 * 60 * 1000);
+      if (now.getTime() > expiryTime.getTime()) {
+        throw new BadRequestException('Verified visitor status has expired. Please schedule a new visit.');
+      }
 
-    // Check if verified visitor status is still valid (not expired)
-    const now = new Date();
-    const verifiedAt = verifiedVisit.visitVerifiedAt || verifiedVisit.createdAt;
-    const expiryTime = new Date(verifiedAt.getTime() + WORKFLOW_CONFIG.verification.verifiedVisitorExpiryDays * 24 * 60 * 60 * 1000);
-    if (now.getTime() > expiryTime.getTime()) {
-      throw new BadRequestException('Verified visitor status has expired. Please schedule a new visit.');
-    }
+      // Check if this visit is already used for another application
+      const existingAppWithVisit = await this.prisma.rentalApplication.findFirst({
+        where: { verifiedVisitId: dto.verifiedVisitId },
+      });
 
-    // Check if this visit is already used for another application
-    const existingAppWithVisit = await this.prisma.rentalApplication.findFirst({
-      where: { verifiedVisitId: dto.verifiedVisitId },
-    });
-
-    if (existingAppWithVisit) {
-      throw new BadRequestException('This verified visit is already linked to another application');
+      if (existingAppWithVisit) {
+        throw new BadRequestException('This verified visit is already linked to another application');
+      }
     }
 
     const application = await this.prisma.rentalApplication.create({

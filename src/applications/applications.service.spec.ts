@@ -156,12 +156,18 @@ describe('ApplicationsService', () => {
       );
     });
 
-    it('rejects application without verified visit', async () => {
+    it('allows application without verified visit (normal application)', async () => {
       prisma.property.findUnique.mockResolvedValue(mockProperty);
       prisma.rentalApplication.findFirst.mockResolvedValue(null);
-      await expect(
-        service.create('prop-1', 'tenant-1', { ...dto, verifiedVisitId: undefined } as any),
-      ).rejects.toThrow('A verified visit is required');
+      prisma.rentalApplication.create.mockResolvedValue({
+        id: 'app-1',
+        propertyId: 'prop-1',
+        tenantId: 'tenant-1',
+        verifiedVisitId: null,
+        status: ApplicationStatus.SUBMITTED,
+      });
+      const result = await service.create('prop-1', 'tenant-1', { ...dto, verifiedVisitId: undefined } as any);
+      expect(result).toBeDefined();
     });
 
     it('validates verified visit belongs to tenant and property', async () => {
