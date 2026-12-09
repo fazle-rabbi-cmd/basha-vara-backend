@@ -28,6 +28,8 @@ export class AuthController {
 
   private setAuthCookie(res: Response, token: string) {
     const isProduction = process.env.NODE_ENV === 'production';
+    // NOTE: sameSite uses 'lax' in development for convenience when testing across
+    // different domains/ports. In production, 'strict' is used for maximum security.
     res.cookie('access_token', token, {
       httpOnly: true,
       secure: isProduction,
