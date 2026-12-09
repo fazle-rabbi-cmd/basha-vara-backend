@@ -18,6 +18,12 @@ export class RequestIdMiddleware {
 @Injectable()
 export class LoggingInterceptor implements NestInterceptor {
   intercept(context: ExecutionContext, next: CallHandler): Observable<any> {
+    // Skip HTTP-specific logging for WebSocket contexts
+    const contextType = context.getType();
+    if (contextType === 'ws' || contextType === 'rpc') {
+      return next.handle();
+    }
+
     const request = context.switchToHttp().getRequest<Request>();
     const response = context.switchToHttp().getResponse<Response>();
     const requestId = request.headers['x-request-id'] as string;
@@ -66,6 +72,14 @@ export class LoggingInterceptor implements NestInterceptor {
 @Injectable()
 export class GlobalExceptionFilter implements ExceptionFilter {
   catch(exception: any, host: ArgumentsHost) {
+    const contextType = host.getType();
+
+    // Skip HTTP-specific handling for WebSocket contexts
+    if (contextType === 'ws' || contextType === 'rpc') {
+      console.error('WebSocket error:', exception.message);
+      return;
+    }
+
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<Response>();
     const request = ctx.getRequest<Request>();
