@@ -8,7 +8,11 @@ export class SandboxPaymentProvider implements PaymentProvider {
   private readonly webhookSecret: string;
 
   constructor() {
-    this.webhookSecret = process.env.PAYMENT_WEBHOOK_SECRET || 'sandbox-secret-key';
+    const webhookSecret = process.env.PAYMENT_WEBHOOK_SECRET;
+    if (!webhookSecret) {
+      throw new Error('PAYMENT_WEBHOOK_SECRET environment variable is required');
+    }
+    this.webhookSecret = webhookSecret;
     this.logger.log('Sandbox Payment Provider initialized (sandbox mode)');
   }
 
