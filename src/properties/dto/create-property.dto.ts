@@ -188,13 +188,6 @@ export class CreatePropertyDto {
   @IsString()
   allowedFamilyType?: string;
 
-  @ApiPropertyOptional({ example: 4, minimum: 1, description: 'Maximum family size allowed' })
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  maxFamilySize?: number;
-
   @ApiPropertyOptional({ example: 5, minimum: 1, description: 'Maximum total occupants (including children)' })
   @IsOptional()
   @Type(() => Number)

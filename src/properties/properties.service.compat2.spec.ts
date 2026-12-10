@@ -22,7 +22,6 @@ const makeProperty = (overrides: Record<string, any> = {}) => ({
   allowedOccupation: 'ANY',
   allowedMaritalStatus: 'ANY',
   allowedFamilyType: 'ANY',
-  maxFamilySize: null,
   maxOccupancy: null,
   minChildrenAge: null,
   maxChildrenAge: null,

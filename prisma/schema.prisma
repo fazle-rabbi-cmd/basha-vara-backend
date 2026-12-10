@@ -15,47 +15,47 @@ model User {
   passwordHash                  String?
   fullName                      String
   avatarUrl                     String?
-  homeDistrict                  String?
   status                        UserStatus               @default(ACTIVE)
-  activeRole                    String?
+  createdAt                     DateTime                 @default(now())
+  updatedAt                     DateTime                 @updatedAt
   emailVisibility               ContactVisibility        @default(MASKED)
   phoneVisibility               ContactVisibility        @default(MASKED)
   revealContactAfterMilestone   ContactMilestone         @default(APPLICATION_SHORTLISTED)
-  createdAt                     DateTime                 @default(now())
-  updatedAt                     DateTime                 @updatedAt
+  homeDistrict                  String?
+  activeRole                    String?
+  customAmenities               Amenity[]                @relation("CustomAmenities")
   authActionTokens              AuthActionToken[]
+  deviceTokens                  DeviceToken[]
   favourites                    Favourite[]              @relation("TenantFavourites")
   landlordProfile               LandlordProfile?
-  properties                    Property[]               @relation("LandlordProperties")
-  applicationsMade              RentalApplication[]      @relation("TenantApplications")
-  tenantProfile                 TenantProfile?
-  roles                         UserRole[]
-  visitRequestsMade             VisitRequest[]           @relation("TenantVisits")
-  notifications                 Notification[]
-  userDocuments                 UserDocument[]
-  customAmenities               Amenity[]                @relation("CustomAmenities")
-  sentMessages                  Message[]                @relation("SentMessages")
-  receivedMessages              Message[]                @relation("ReceivedMessages")
   landlordLeases                LeaseAgreement[]         @relation("LandlordLeases")
   tenantLeases                  LeaseAgreement[]         @relation("TenantLeases")
-  policeVerifications           PoliceVerification[]     @relation("TenantVerifications")
-  policeVerificationsAsLandlord PoliceVerification[]     @relation("LandlordVerifications")
-  tenantRentPayments            RentPayment[]            @relation("TenantRentPayments")
-  landlordRentPayments          RentPayment[]            @relation("LandlordRentPayments")
-  tenantUtilityCharges          UtilityCharge[]          @relation("TenantUtilityCharges")
-  landlordUtilityCharges        UtilityCharge[]          @relation("LandlordUtilityCharges")
-  deviceTokens                  DeviceToken[]
   ledgerAccounts                LedgerAccount[]
   listingVerifications          ListingVerification[]    @relation("LandlordVerifications")
   reviewedVerifications         ListingVerification[]    @relation("VerificationReviewer")
+  receivedMessages              Message[]                @relation("ReceivedMessages")
+  sentMessages                  Message[]                @relation("SentMessages")
+  notificationPreferences       NotificationPreference[] @relation("NotificationPreferences")
+  notifications                 Notification[]
+  policeVerificationsAsLandlord PoliceVerification[]     @relation("LandlordVerifications")
+  policeVerifications           PoliceVerification[]     @relation("TenantVerifications")
+  properties                    Property[]               @relation("LandlordProperties")
+  rentPaymentsAcknowledged      RentPayment[]            @relation("RentPaymentAcknowledger")
+  landlordRentPayments          RentPayment[]            @relation("LandlordRentPayments")
+  tenantRentPayments            RentPayment[]            @relation("TenantRentPayments")
+  applicationsMade              RentalApplication[]      @relation("TenantApplications")
   reportsMade                   Report[]                 @relation("Reporter")
   reportsResolved               Report[]                 @relation("Resolver")
-  reviewsWritten                Review[]                 @relation("Reviewer")
   reviewsReceived               Review[]                 @relation("Reviewee")
-  rentPaymentsAcknowledged      RentPayment[]            @relation("RentPaymentAcknowledger")
+  reviewsWritten                Review[]                 @relation("Reviewer")
+  tenantProfile                 TenantProfile?
   trustScoreHistory             TrustScoreHistory[]      @relation("TrustScoreHistory")
-  notificationPreferences       NotificationPreference[] @relation("NotificationPreferences")
+  userDocuments                 UserDocument[]
   locationPreference            UserLocationPreference?
+  roles                         UserRole[]
+  landlordUtilityCharges        UtilityCharge[]          @relation("LandlordUtilityCharges")
+  tenantUtilityCharges          UtilityCharge[]          @relation("TenantUtilityCharges")
+  visitRequestsMade             VisitRequest[]           @relation("TenantVisits")
 
   @@index([email])
   @@index([status])
@@ -83,8 +83,8 @@ model UserRole {
   userId    String   @db.Uuid
   roleId    String   @db.Uuid
   createdAt DateTime @default(now())
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   role      Role     @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, roleId])
   @@index([userId])
@@ -108,8 +108,8 @@ model RolePermission {
   roleId       String     @db.Uuid
   permissionId String     @db.Uuid
   createdAt    DateTime   @default(now())
-  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
   permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
 
   @@unique([roleId, permissionId])
   @@index([roleId])
@@ -121,25 +121,25 @@ model TenantProfile {
   id                             String   @id @default(uuid()) @db.Uuid
   userId                         String   @unique @db.Uuid
   occupation                     String?
-  maritalStatus                  String? // 'SINGLE', 'MARRIED', 'DIVORCED', 'WIDOWED'
-  householdSize                  Int? // Total family members
-  hasChildren                    Boolean  @default(false)
-  childrenCount                  Int? // Number of children
-  youngestChildAge               Int? // Age of youngest child
-  oldestChildAge                 Int? // Age of oldest child
-  hasPets                        Boolean  @default(false)
-  petType                        String? // 'DOG', 'CAT', 'BIRD', 'OTHER'
-  smokingStatus                  String? // 'SMOKER', 'NON_SMOKER', 'OCCASIONAL'
-  returnTimePreference           String? // e.g., '23:00' preferred return time
-  gender                         String? // 'MALE', 'FEMALE', 'OTHER'
-  religion                       String? // Religion (optional)
-  nationality                    String? // Nationality (optional)
+  householdSize                  Int?
   budgetMin                      Decimal? @db.Decimal(12, 2)
   budgetMax                      Decimal? @db.Decimal(12, 2)
   bio                            String?
-  shareProfileWithVisitLandlords Boolean  @default(false)
   createdAt                      DateTime @default(now())
   updatedAt                      DateTime @updatedAt
+  maritalStatus                  String?
+  hasChildren                    Boolean  @default(false)
+  childrenCount                  Int?
+  hasPets                        Boolean  @default(false)
+  petType                        String?
+  smokingStatus                  String?
+  returnTimePreference           String?
+  gender                         String?
+  youngestChildAge               Int?
+  oldestChildAge                 Int?
+  nationality                    String?
+  religion                       String?
+  shareProfileWithVisitLandlords Boolean  @default(false)
   user                           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("tenant_profiles")
@@ -151,77 +151,73 @@ model LandlordProfile {
   businessName      String?
   contactPreference String?
   bio               String?
-  trustScore        Int      @default(100)
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
+  trustScore        Int      @default(100)
   user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("landlord_profiles")
 }
 
 model Property {
-  id              String         @id @default(uuid()) @db.Uuid
-  landlordId      String         @db.Uuid
-  title           String
-  description     String
-  propertyType    PropertyType
-  rentAmount      Decimal        @db.Decimal(12, 2)
-  depositAmount   Decimal?       @db.Decimal(12, 2)
-  bedrooms        Int
-  bathrooms       Int
-  areaSqft        Int?
-  floor           Int?
-  totalFloors     Int?
-  addressLine     String
-  area            String
-  city            String         @default("Dhaka")
-  district        String         @default("Dhaka")
-  availableFrom   DateTime
-  status          PropertyStatus @default(DRAFT)
-  viewCount       Int            @default(0)
-  favouriteCount  Int            @default(0)
-  lockedByVisitId String?        @db.Uuid
-  lockedUntil     DateTime?
-
-  // Landlord Preferences
-  allowedOccupation    String? // 'STUDENT', 'WORKING', 'BOTH', 'ANY'
-  allowedMaritalStatus String? // 'SINGLE', 'MARRIED', 'DIVORCED', 'ANY'
-  allowedFamilyType    String? // 'FAMILY', 'BACHELOR', 'SUBLET', 'ANY'
-  maxFamilySize        Int? // Maximum family members allowed
-  maxOccupancy         Int? // Maximum total occupants (including children)
-  minChildrenAge       Int? // Minimum age of youngest child allowed (null = no restriction)
-  maxChildrenAge       Int? // Maximum age of oldest child allowed (null = no restriction)
-  allowInfants         Boolean @default(true) // Allow children under 2
-  allowToddlers        Boolean @default(true) // Allow children 2-5
-  allowSchoolAge       Boolean @default(true) // Allow children 6-12
-  allowTeens           Boolean @default(true) // Allow children 13-17
-  allowPets            Boolean @default(false)
-  allowSmoking         Boolean @default(false)
-  strictReturnTime     Boolean @default(false) // Enforce return time
-  minReturnTime        String? // e.g., '23:00' for 11 PM
-  quietHoursStart      String? // e.g., '22:00' for 10 PM
-  quietHoursEnd        String? // e.g., '06:00' for 6 AM
-  preferredGender      String? // 'MALE', 'FEMALE', 'ANY'
-  balconyCount         Int? // Number of balconies
-
+  id                   String                       @id @default(uuid()) @db.Uuid
+  landlordId           String                       @db.Uuid
+  title                String
+  description          String
+  propertyType         PropertyType
+  rentAmount           Decimal                      @db.Decimal(12, 2)
+  depositAmount        Decimal?                     @db.Decimal(12, 2)
+  bedrooms             Int
+  bathrooms            Int
+  areaSqft             Int?
+  floor                Int?
+  totalFloors          Int?
+  addressLine          String
+  area                 String
+  city                 String                       @default("Dhaka")
+  district             String                       @default("Dhaka")
+  availableFrom        DateTime
+  status               PropertyStatus               @default(DRAFT)
+  viewCount            Int                          @default(0)
+  favouriteCount       Int                          @default(0)
   createdAt            DateTime                     @default(now())
   updatedAt            DateTime                     @updatedAt
   lat                  Float?
   lng                  Float?
+  lockedByVisitId      String?                      @db.Uuid
+  lockedUntil          DateTime?
+  allowedOccupation    String?
+  allowedMaritalStatus String?
+  allowedFamilyType    String?
+  allowPets            Boolean                      @default(false)
+  allowSmoking         Boolean                      @default(false)
+  strictReturnTime     Boolean                      @default(false)
+  minReturnTime        String?
+  preferredGender      String?
+  maxOccupancy         Int?
+  minChildrenAge       Int?
+  maxChildrenAge       Int?
+  allowInfants         Boolean                      @default(true)
+  allowToddlers        Boolean                      @default(true)
+  allowSchoolAge       Boolean                      @default(true)
+  allowTeens           Boolean                      @default(true)
+  quietHoursStart      String?
+  quietHoursEnd        String?
+  balconyCount         Int?
   favourites           Favourite[]
+  leases               LeaseAgreement[]             @relation("PropertyLeases")
+  listingVerifications ListingVerification[]
+  messages             Message[]
+  policeVerifications  PoliceVerification[]
   landlord             User                         @relation("LandlordProperties", fields: [landlordId], references: [id])
   amenities            PropertyAmenity[]
-  photos               PropertyPhoto[]
-  applications         RentalApplication[]
-  visits               VisitRequest[]
-  messages             Message[]
-  leases               LeaseAgreement[]             @relation("PropertyLeases")
-  policeVerifications  PoliceVerification[]
-  rentPayments         RentPayment[]
-  utilityCharges       UtilityCharge[]
   availabilityWindows  PropertyAvailabilityWindow[]
-  listingVerifications ListingVerification[]
+  photos               PropertyPhoto[]
+  rentPayments         RentPayment[]
+  applications         RentalApplication[]
   reviews              Review[]
+  utilityCharges       UtilityCharge[]
+  visits               VisitRequest[]
 
   @@index([landlordId])
   @@index([status])
@@ -259,8 +255,8 @@ model Amenity {
   isCustom   Boolean           @default(false)
   createdBy  String?           @db.Uuid
   usageCount Int               @default(0)
+  creator    User?             @relation("CustomAmenities", fields: [createdBy], references: [id])
   properties PropertyAmenity[]
-  creator    User?             @relation("CustomAmenities", fields: [createdBy], references: [id], onDelete: SetNull)
 
   @@unique([name, isCustom])
   @@index([isCustom])
@@ -301,51 +297,51 @@ model VisitRequest {
   tenantId                      String                 @db.Uuid
   requestedDate                 DateTime
   requestedTime                 String
-  proposedSlots                 Json?
-  confirmedSlot                 Json?
-  rescheduleSlot                Json?
-  declineReasonCode             String?
-  declineReason                 String?
-  expiredAt                     DateTime?
-  cancelledAt                   DateTime?
-  cancelledBy                   String?                @db.Uuid
-  cancelReason                  String?
-  noShowReportedAt              DateTime?
-  noShowReportedBy              String?                @db.Uuid
   message                       String?
   visitType                     VisitType              @default(IN_PERSON)
   guestCount                    Int                    @default(1)
   contactPhone                  String?
   status                        VisitStatus            @default(PENDING)
+  createdAt                     DateTime               @default(now())
+  updatedAt                     DateTime               @updatedAt
   tokenHoldAmount               Decimal?               @db.Decimal(12, 2)
   tokenHoldExpiresAt            DateTime?
   landlordOtp                   String?
   tenantOtp                     String?
-  tenantOtpHashed               String?
-  landlordOtpHashed             String?
-  otpSalt                       String?
-  verificationFailedAttempts    Int                    @default(0)
-  verificationLockedAt          DateTime?
-  verificationLockedReason      String?
-  landlordAttended              Boolean?
-  landlordAttendanceConfirmedAt DateTime?
-  landlordNoShowReportedAt      DateTime?
-  landlordNoShowReportedBy      String?                @db.Uuid
-  verificationBadge             VerificationBadgeType?
-  tenantConfirmedCallAt         DateTime?
-  landlordConfirmedCallAt       DateTime?
-  verifiedVisitorExpiresAt      DateTime?
-  checkInMetadata               Json?
   landlordOtpVerifiedAt         DateTime?
   tenantOtpVerifiedAt           DateTime?
   visitVerifiedAt               DateTime?
   checkInLocation               Json?
   checkInPhotoUrl               String?
-  createdAt                     DateTime               @default(now())
-  updatedAt                     DateTime               @updatedAt
+  cancelReason                  String?
+  cancelledAt                   DateTime?
+  cancelledBy                   String?                @db.Uuid
+  checkInMetadata               Json?
+  confirmedSlot                 Json?
+  declineReason                 String?
+  declineReasonCode             String?
+  expiredAt                     DateTime?
+  landlordAttendanceConfirmedAt DateTime?
+  landlordAttended              Boolean?
+  landlordConfirmedCallAt       DateTime?
+  landlordNoShowReportedAt      DateTime?
+  landlordNoShowReportedBy      String?                @db.Uuid
+  landlordOtpHashed             String?
+  noShowReportedAt              DateTime?
+  noShowReportedBy              String?                @db.Uuid
+  otpSalt                       String?
+  proposedSlots                 Json?
+  rescheduleSlot                Json?
+  tenantConfirmedCallAt         DateTime?
+  tenantOtpHashed               String?
+  verificationBadge             VerificationBadgeType?
+  verificationFailedAttempts    Int                    @default(0)
+  verificationLockedAt          DateTime?
+  verificationLockedReason      String?
+  verifiedVisitorExpiresAt      DateTime?
+  reviews                       Review[]
   property                      Property               @relation(fields: [propertyId], references: [id], onDelete: Cascade)
   tenant                        User                   @relation("TenantVisits", fields: [tenantId], references: [id], onDelete: Cascade)
-  reviews                       Review[]
 
   @@index([propertyId])
   @@index([propertyId, status, createdAt(sort: Desc)])
@@ -358,9 +354,9 @@ model VisitRequest {
 model PropertyAvailabilityWindow {
   id         String   @id @default(uuid()) @db.Uuid
   propertyId String   @db.Uuid
-  dayOfWeek  Int // 0 = Sunday, 1 = Monday, ..., 6 = Saturday
-  startTime  String // e.g. "10:00"
-  endTime    String // e.g. "18:00"
+  dayOfWeek  Int
+  startTime  String
+  endTime    String
   isActive   Boolean  @default(true)
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
@@ -374,18 +370,18 @@ model RentalApplication {
   id              String            @id @default(uuid()) @db.Uuid
   propertyId      String            @db.Uuid
   tenantId        String            @db.Uuid
-  verifiedVisitId String?           @db.Uuid
   coverNote       String?
   moveInDate      DateTime?
   proposedRent    Decimal?          @db.Decimal(12, 2)
   status          ApplicationStatus @default(SUBMITTED)
-  paymentDeadline DateTime?
   createdAt       DateTime          @default(now())
   updatedAt       DateTime          @updatedAt
+  verifiedVisitId String?           @db.Uuid
+  paymentDeadline DateTime?
+  leaseAgreement  LeaseAgreement?
+  payments        Payment[]
   property        Property          @relation(fields: [propertyId], references: [id], onDelete: Cascade)
   tenant          User              @relation("TenantApplications", fields: [tenantId], references: [id], onDelete: Cascade)
-  payments        Payment[]
-  leaseAgreement  LeaseAgreement?
 
   @@index([propertyId])
   @@index([propertyId, status, createdAt(sort: Desc)])
@@ -434,18 +430,376 @@ model Notification {
 }
 
 model Role {
-  id          String   @id @default(uuid()) @db.Uuid
-  name        String   @unique
-  displayName String
-  description String?
-  isSystem    Boolean  @default(true)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-
-  userRoles       UserRole[]
+  id              String           @id @default(uuid()) @db.Uuid
+  name            String           @unique
+  displayName     String
+  description     String?
+  isSystem        Boolean          @default(true)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
   rolePermissions RolePermission[]
+  userRoles       UserRole[]
 
   @@map("roles")
+}
+
+model UserDocument {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @db.Uuid
+  documentType String
+  fileName     String
+  fileUrl      String
+  fileSize     Int
+  mimeType     String
+  uploadedAt   DateTime @default(now())
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([userId, documentType])
+  @@map("user_documents")
+}
+
+model PoliceVerification {
+  id            String    @id @default(uuid()) @db.Uuid
+  tenantId      String    @db.Uuid
+  propertyId    String    @db.Uuid
+  applicationId String?   @db.Uuid
+  landlordId    String    @db.Uuid
+  status        String    @default("PENDING")
+  formData      Json
+  pdfUrl        String?
+  submittedAt   DateTime?
+  verifiedAt    DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  landlord      User      @relation("LandlordVerifications", fields: [landlordId], references: [id], onDelete: Cascade)
+  property      Property  @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  tenant        User      @relation("TenantVerifications", fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([propertyId])
+  @@index([landlordId])
+  @@index([status])
+  @@map("police_verifications")
+}
+
+model RentPayment {
+  id             String          @id @default(uuid()) @db.Uuid
+  propertyId     String          @db.Uuid
+  tenantId       String          @db.Uuid
+  landlordId     String          @db.Uuid
+  amount         Decimal         @db.Decimal(12, 2)
+  paymentDate    DateTime
+  dueDate        DateTime
+  status         String          @default("PENDING")
+  paymentMethod  String?
+  transactionId  String?
+  notes          String?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  acknowledgedAt DateTime?
+  acknowledgedBy String?         @db.Uuid
+  disputeReason  String?
+  leaseId        String?         @db.Uuid
+  acknowledger   User?           @relation("RentPaymentAcknowledger", fields: [acknowledgedBy], references: [id])
+  landlord       User            @relation("LandlordRentPayments", fields: [landlordId], references: [id], onDelete: Cascade)
+  lease          LeaseAgreement? @relation(fields: [leaseId], references: [id])
+  property       Property        @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  tenant         User            @relation("TenantRentPayments", fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([propertyId])
+  @@index([tenantId])
+  @@index([tenantId, dueDate(sort: Desc)])
+  @@index([landlordId])
+  @@index([landlordId, dueDate(sort: Desc)])
+  @@index([status])
+  @@index([dueDate])
+  @@index([leaseId])
+  @@map("rent_payments")
+}
+
+model UtilityCharge {
+  id            String   @id @default(uuid()) @db.Uuid
+  propertyId    String   @db.Uuid
+  tenantId      String   @db.Uuid
+  landlordId    String   @db.Uuid
+  chargeType    String
+  amount        Decimal  @db.Decimal(12, 2)
+  billingMonth  String
+  dueDate       DateTime
+  status        String   @default("PENDING")
+  paymentMethod String?
+  transactionId String?
+  notes         String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  landlord      User     @relation("LandlordUtilityCharges", fields: [landlordId], references: [id], onDelete: Cascade)
+  property      Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  tenant        User     @relation("TenantUtilityCharges", fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([propertyId])
+  @@index([tenantId])
+  @@index([tenantId, dueDate(sort: Desc)])
+  @@index([landlordId])
+  @@index([landlordId, dueDate(sort: Desc)])
+  @@index([status])
+  @@index([billingMonth])
+  @@map("utility_charges")
+}
+
+model DeviceToken {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @db.Uuid
+  token      String   @unique
+  deviceType String
+  deviceName String?
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([token])
+  @@index([deviceType])
+  @@map("device_tokens")
+}
+
+model Message {
+  id          String      @id @default(uuid()) @db.Uuid
+  senderId    String      @db.Uuid
+  receiverId  String      @db.Uuid
+  propertyId  String?     @db.Uuid
+  content     String
+  messageType MessageType @default(TEXT)
+  isRead      Boolean     @default(false)
+  createdAt   DateTime    @default(now())
+  property    Property?   @relation(fields: [propertyId], references: [id])
+  receiver    User        @relation("ReceivedMessages", fields: [receiverId], references: [id])
+  sender      User        @relation("SentMessages", fields: [senderId], references: [id])
+
+  @@index([senderId])
+  @@index([receiverId])
+  @@index([propertyId])
+  @@index([createdAt(sort: Desc)])
+  @@map("messages")
+}
+
+model Payment {
+  id               String             @id @default(uuid()) @db.Uuid
+  applicationId    String?            @db.Uuid
+  amount           Decimal            @db.Decimal(12, 2)
+  paymentType      PaymentType
+  status           PaymentStatus      @default(PENDING)
+  transactionId    String?            @unique
+  paidAt           DateTime?
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+  escrowStatus     EscrowStatus       @default(NOT_APPLICABLE)
+  escrowReleasedAt DateTime?
+  escrowRefundedAt DateTime?
+  escrowDisputedAt DateTime?
+  platformFee      Decimal?           @db.Decimal(12, 2)
+  landlordAmount   Decimal?           @db.Decimal(12, 2)
+  tenantAmount     Decimal?           @db.Decimal(12, 2)
+  releaseReason    String?
+  refundReason     String?
+  ledgerEntries    LedgerEntry[]
+  application      RentalApplication? @relation(fields: [applicationId], references: [id])
+
+  @@index([applicationId])
+  @@index([status])
+  @@index([escrowStatus])
+  @@map("payments")
+}
+
+model LeaseAgreement {
+  id                    String            @id @default(uuid()) @db.Uuid
+  applicationId         String            @unique @db.Uuid
+  landlordId            String            @db.Uuid
+  tenantId              String            @db.Uuid
+  propertyId            String            @db.Uuid
+  startDate             DateTime
+  endDate               DateTime
+  rentAmount            Decimal           @db.Decimal(12, 2)
+  depositAmount         Decimal           @db.Decimal(12, 2)
+  terms                 Json
+  status                LeaseStatus       @default(DRAFT)
+  landlordSigned        Boolean           @default(false)
+  tenantSigned          Boolean           @default(false)
+  signedAt              DateTime?
+  pdfUrl                String?
+  landlordSignatureData String?
+  tenantSignatureData   String?
+  createdAt             DateTime          @default(now())
+  updatedAt             DateTime          @updatedAt
+  application           RentalApplication @relation(fields: [applicationId], references: [id])
+  landlord              User              @relation("LandlordLeases", fields: [landlordId], references: [id])
+  property              Property          @relation("PropertyLeases", fields: [propertyId], references: [id])
+  tenant                User              @relation("TenantLeases", fields: [tenantId], references: [id])
+  rentPayments          RentPayment[]
+  reviews               Review[]
+
+  @@index([applicationId])
+  @@index([landlordId])
+  @@index([tenantId])
+  @@index([propertyId])
+  @@index([status])
+  @@map("lease_agreements")
+}
+
+model LedgerAccount {
+  id          String        @id @default(uuid()) @db.Uuid
+  accountType String
+  userId      String?       @db.Uuid
+  currency    String        @default("BDT")
+  balance     Decimal       @default(0) @db.Decimal(12, 2)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  user        User?         @relation(fields: [userId], references: [id])
+  entries     LedgerEntry[]
+
+  @@unique([accountType, userId])
+  @@index([accountType])
+  @@index([userId])
+  @@map("ledger_accounts")
+}
+
+model LedgerEntry {
+  id          String        @id @default(uuid()) @db.Uuid
+  accountId   String        @db.Uuid
+  paymentId   String?       @db.Uuid
+  amount      Decimal       @db.Decimal(12, 2)
+  entryType   String
+  description String
+  createdAt   DateTime      @default(now())
+  account     LedgerAccount @relation(fields: [accountId], references: [id])
+  payment     Payment?      @relation(fields: [paymentId], references: [id])
+
+  @@index([accountId])
+  @@index([paymentId])
+  @@index([createdAt])
+  @@map("ledger_entries")
+}
+
+model ListingVerification {
+  id              String                    @id @default(uuid()) @db.Uuid
+  propertyId      String                    @db.Uuid
+  landlordId      String                    @db.Uuid
+  documentType    String
+  documentUrl     String
+  documentHash    String?
+  status          ListingVerificationStatus @default(PENDING)
+  rejectionReason String?
+  reviewedBy      String?                   @db.Uuid
+  reviewedAt      DateTime?
+  createdAt       DateTime                  @default(now())
+  updatedAt       DateTime                  @updatedAt
+  landlord        User                      @relation("LandlordVerifications", fields: [landlordId], references: [id])
+  property        Property                  @relation(fields: [propertyId], references: [id])
+  reviewer        User?                     @relation("VerificationReviewer", fields: [reviewedBy], references: [id])
+
+  @@index([propertyId])
+  @@index([landlordId])
+  @@index([status])
+  @@map("listing_verifications")
+}
+
+model Report {
+  id          String       @id @default(uuid()) @db.Uuid
+  reporterId  String       @db.Uuid
+  targetType  String
+  targetId    String       @db.Uuid
+  reason      String
+  description String?
+  status      ReportStatus @default(PENDING)
+  resolution  String?
+  resolvedBy  String?      @db.Uuid
+  resolvedAt  DateTime?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  reporter    User         @relation("Reporter", fields: [reporterId], references: [id])
+  resolver    User?        @relation("Resolver", fields: [resolvedBy], references: [id])
+
+  @@index([reporterId])
+  @@index([targetType, targetId])
+  @@index([status])
+  @@map("reports")
+}
+
+model Review {
+  id         String          @id @default(uuid()) @db.Uuid
+  reviewerId String          @db.Uuid
+  revieweeId String          @db.Uuid
+  propertyId String          @db.Uuid
+  leaseId    String?         @db.Uuid
+  visitId    String?         @db.Uuid
+  rating     Int
+  comment    String?
+  isVerified Boolean         @default(false)
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+  lease      LeaseAgreement? @relation(fields: [leaseId], references: [id])
+  property   Property        @relation(fields: [propertyId], references: [id])
+  reviewee   User            @relation("Reviewee", fields: [revieweeId], references: [id])
+  reviewer   User            @relation("Reviewer", fields: [reviewerId], references: [id])
+  visit      VisitRequest?   @relation(fields: [visitId], references: [id])
+
+  @@unique([reviewerId, revieweeId, propertyId])
+  @@index([reviewerId])
+  @@index([revieweeId])
+  @@index([propertyId])
+  @@index([rating])
+  @@map("reviews")
+}
+
+model TrustScoreHistory {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @db.Uuid
+  userType     String
+  oldScore     Int
+  newScore     Int
+  changeReason String
+  eventType    String
+  eventId      String?  @db.Uuid
+  metadata     Json?
+  createdAt    DateTime @default(now())
+  user         User     @relation("TrustScoreHistory", fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([userType])
+  @@index([eventType])
+  @@index([createdAt])
+  @@map("trust_score_history")
+}
+
+model NotificationPreference {
+  id               String           @id @default(uuid()) @db.Uuid
+  userId           String           @db.Uuid
+  notificationType NotificationType
+  channel          String
+  enabled          Boolean          @default(true)
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  user             User             @relation("NotificationPreferences", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, notificationType, channel])
+  @@index([userId])
+  @@index([notificationType])
+  @@map("notification_preferences")
+}
+
+model UserLocationPreference {
+  id              String   @id @default(uuid()) @db.Uuid
+  userId          String   @unique @db.Uuid
+  city            String?
+  district        String?
+  preferredAreas  String?
+  locationEnabled Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_location_preferences")
 }
 
 enum UserStatus {
@@ -473,13 +827,13 @@ enum PropertyStatus {
 enum VisitStatus {
   PENDING
   ACCEPTED
+  DECLINED
+  CANCELLED
+  COMPLETED
   REQUESTED
   CONFIRMED
   RESCHEDULE_PROPOSED
-  DECLINED
-  CANCELLED
   EXPIRED
-  COMPLETED
   NO_SHOW
   LANDLORD_NO_SHOW
 }
@@ -498,12 +852,12 @@ enum ApplicationStatus {
   SUBMITTED
   UNDER_REVIEW
   SHORTLISTED
-  WAITLISTED
-  SELECTED
-  ACCEPTED
-  ESCROW_PENDING
   REJECTED
   WITHDRAWN
+  SELECTED
+  WAITLISTED
+  ACCEPTED
+  ESCROW_PENDING
   EXPIRED
 }
 
@@ -547,8 +901,6 @@ enum SystemPermission {
   APPLICATION_STATUS_UPDATE_ANY
   USER_READ_OWN
   USER_READ_ANY
-  USER_READ_CONTACT
-  USER_REVEAL_CONTACT
   USER_UPDATE_OWN
   USER_UPDATE_ANY
   USER_DELETE_OWN
@@ -558,6 +910,8 @@ enum SystemPermission {
   ADMIN_MODERATE_PROPERTIES
   ADMIN_MODERATE_USERS
   ADMIN_MANAGE_ROLES
+  USER_READ_CONTACT
+  USER_REVEAL_CONTACT
 }
 
 enum NotificationType {
@@ -575,11 +929,12 @@ enum NotificationType {
   PROPERTY_PUBLISHED
   PROPERTY_RENTED
   PROPERTY_PAUSED
-  CONTACT_REVEALED
+  SYSTEM
   ESCROW_RELEASED
   ESCROW_REFUNDED
   ESCROW_DISPUTED
   ESCROW_RESOLVED
+  CONTACT_REVEALED
   LISTING_VERIFICATION_DUPLICATE
   LISTING_VERIFICATION_REVIEWED
   REPORT_RESOLVED
@@ -588,7 +943,6 @@ enum NotificationType {
   RENT_PAYMENT_ACKNOWLEDGED
   RENT_PAYMENT_DISPUTED
   NEW_REVIEW
-  SYSTEM
 }
 
 enum ContactVisibility {
@@ -629,15 +983,15 @@ enum PaymentStatus {
 
 enum EscrowStatus {
   NOT_APPLICABLE
-  PENDING_PAYMENT
   HELD
-  RELEASE_REQUESTED
   RELEASED
-  PARTIALLY_RELEASED
-  REFUND_REQUESTED
   REFUNDED
-  PARTIALLY_REFUNDED
   DISPUTED
+  PARTIALLY_RELEASED
+  PENDING_PAYMENT
+  RELEASE_REQUESTED
+  REFUND_REQUESTED
+  PARTIALLY_REFUNDED
   RESOLVED
   FAILED
 }
@@ -661,380 +1015,4 @@ enum ReportStatus {
   UNDER_REVIEW
   RESOLVED
   DISMISSED
-}
-
-model UserDocument {
-  id           String   @id @default(uuid()) @db.Uuid
-  userId       String   @db.Uuid
-  documentType String
-  fileName     String
-  fileUrl      String
-  fileSize     Int
-  mimeType     String
-  uploadedAt   DateTime @default(now())
-  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@index([userId])
-  @@index([userId, documentType])
-  @@map("user_documents")
-}
-
-model PoliceVerification {
-  id            String    @id @default(uuid()) @db.Uuid
-  tenantId      String    @db.Uuid
-  propertyId    String    @db.Uuid
-  applicationId String?   @db.Uuid
-  landlordId    String    @db.Uuid
-  status        String    @default("PENDING") // PENDING, GENERATED, SUBMITTED, VERIFIED
-  formData      Json // Store form data for PDF generation
-  pdfUrl        String?
-  submittedAt   DateTime?
-  verifiedAt    DateTime?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
-
-  tenant   User     @relation("TenantVerifications", fields: [tenantId], references: [id], onDelete: Cascade)
-  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
-  landlord User     @relation("LandlordVerifications", fields: [landlordId], references: [id], onDelete: Cascade)
-
-  @@index([tenantId])
-  @@index([propertyId])
-  @@index([landlordId])
-  @@index([status])
-  @@map("police_verifications")
-}
-
-model RentPayment {
-  id             String    @id @default(uuid()) @db.Uuid
-  propertyId     String    @db.Uuid
-  tenantId       String    @db.Uuid
-  landlordId     String    @db.Uuid
-  leaseId        String?   @db.Uuid
-  amount         Decimal   @db.Decimal(12, 2)
-  paymentDate    DateTime
-  dueDate        DateTime
-  status         String    @default("PENDING") // PENDING, PAID, OVERDUE, CANCELLED, ACKNOWLEDGED, DISPUTED
-  paymentMethod  String?
-  transactionId  String?
-  notes          String?
-  acknowledgedAt DateTime?
-  acknowledgedBy String?   @db.Uuid
-  disputeReason  String?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
-
-  property     Property        @relation(fields: [propertyId], references: [id], onDelete: Cascade)
-  tenant       User            @relation("TenantRentPayments", fields: [tenantId], references: [id], onDelete: Cascade)
-  landlord     User            @relation("LandlordRentPayments", fields: [landlordId], references: [id], onDelete: Cascade)
-  lease        LeaseAgreement? @relation(fields: [leaseId], references: [id])
-  acknowledger User?           @relation("RentPaymentAcknowledger", fields: [acknowledgedBy], references: [id])
-
-  @@index([propertyId])
-  @@index([tenantId])
-  @@index([tenantId, dueDate(sort: Desc)])
-  @@index([landlordId])
-  @@index([landlordId, dueDate(sort: Desc)])
-  @@index([status])
-  @@index([dueDate])
-  @@index([leaseId])
-  @@map("rent_payments")
-}
-
-model UtilityCharge {
-  id            String   @id @default(uuid()) @db.Uuid
-  propertyId    String   @db.Uuid
-  tenantId      String   @db.Uuid
-  landlordId    String   @db.Uuid
-  chargeType    String // ELECTRICITY, GAS, WATER, INTERNET, OTHER
-  amount        Decimal  @db.Decimal(12, 2)
-  billingMonth  String // Format: YYYY-MM
-  dueDate       DateTime
-  status        String   @default("PENDING") // PENDING, PAID, OVERDUE
-  paymentMethod String?
-  transactionId String?
-  notes         String?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
-
-  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
-  tenant   User     @relation("TenantUtilityCharges", fields: [tenantId], references: [id], onDelete: Cascade)
-  landlord User     @relation("LandlordUtilityCharges", fields: [landlordId], references: [id], onDelete: Cascade)
-
-  @@index([propertyId])
-  @@index([tenantId])
-  @@index([tenantId, dueDate(sort: Desc)])
-  @@index([landlordId])
-  @@index([landlordId, dueDate(sort: Desc)])
-  @@index([status])
-  @@index([billingMonth])
-  @@map("utility_charges")
-}
-
-model DeviceToken {
-  id         String   @id @default(uuid()) @db.Uuid
-  userId     String   @db.Uuid
-  token      String   @unique
-  deviceType String // 'web', 'android', 'ios'
-  deviceName String?
-  isActive   Boolean  @default(true)
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@index([userId])
-  @@index([token])
-  @@index([deviceType])
-  @@map("device_tokens")
-}
-
-model Message {
-  id          String      @id @default(uuid()) @db.Uuid
-  senderId    String      @db.Uuid
-  receiverId  String      @db.Uuid
-  propertyId  String?     @db.Uuid
-  content     String
-  messageType MessageType @default(TEXT)
-  isRead      Boolean     @default(false)
-  createdAt   DateTime    @default(now())
-
-  sender   User      @relation("SentMessages", fields: [senderId], references: [id])
-  receiver User      @relation("ReceivedMessages", fields: [receiverId], references: [id])
-  property Property? @relation(fields: [propertyId], references: [id])
-
-  @@index([senderId])
-  @@index([receiverId])
-  @@index([propertyId])
-  @@index([createdAt(sort: Desc)])
-  @@map("messages")
-}
-
-model Payment {
-  id            String        @id @default(uuid()) @db.Uuid
-  applicationId String?       @db.Uuid
-  amount        Decimal       @db.Decimal(12, 2)
-  paymentType   PaymentType
-  status        PaymentStatus @default(PENDING)
-  transactionId String?       @unique
-  paidAt        DateTime?
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
-
-  // Escrow fields
-  escrowStatus     EscrowStatus @default(NOT_APPLICABLE)
-  escrowReleasedAt DateTime?
-  escrowRefundedAt DateTime?
-  escrowDisputedAt DateTime?
-  platformFee      Decimal?     @db.Decimal(12, 2)
-  landlordAmount   Decimal?     @db.Decimal(12, 2)
-  tenantAmount     Decimal?     @db.Decimal(12, 2)
-  releaseReason    String?
-  refundReason     String?
-
-  application   RentalApplication? @relation(fields: [applicationId], references: [id])
-  ledgerEntries LedgerEntry[]
-
-  @@index([applicationId])
-  @@index([status])
-  @@index([escrowStatus])
-  @@map("payments")
-}
-
-model LeaseAgreement {
-  id                    String      @id @default(uuid()) @db.Uuid
-  applicationId         String      @unique @db.Uuid
-  landlordId            String      @db.Uuid
-  tenantId              String      @db.Uuid
-  propertyId            String      @db.Uuid
-  startDate             DateTime
-  endDate               DateTime
-  rentAmount            Decimal     @db.Decimal(12, 2)
-  depositAmount         Decimal     @db.Decimal(12, 2)
-  terms                 Json
-  status                LeaseStatus @default(DRAFT)
-  landlordSigned        Boolean     @default(false)
-  tenantSigned          Boolean     @default(false)
-  signedAt              DateTime?
-  pdfUrl                String?
-  landlordSignatureData String?
-  tenantSignatureData   String?
-  createdAt             DateTime    @default(now())
-  updatedAt             DateTime    @updatedAt
-
-  application  RentalApplication @relation(fields: [applicationId], references: [id])
-  landlord     User              @relation("LandlordLeases", fields: [landlordId], references: [id])
-  tenant       User              @relation("TenantLeases", fields: [tenantId], references: [id])
-  property     Property          @relation("PropertyLeases", fields: [propertyId], references: [id])
-  reviews      Review[]
-  rentPayments RentPayment[]
-
-  @@index([applicationId])
-  @@index([landlordId])
-  @@index([tenantId])
-  @@index([propertyId])
-  @@index([status])
-  @@map("lease_agreements")
-}
-
-model LedgerAccount {
-  id          String   @id @default(uuid()) @db.Uuid
-  accountType String // USER, PLATFORM, LANDLORD, TENANT
-  userId      String?  @db.Uuid
-  currency    String   @default("BDT")
-  balance     Decimal  @default(0) @db.Decimal(12, 2)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-
-  user    User?         @relation(fields: [userId], references: [id])
-  entries LedgerEntry[]
-
-  @@unique([accountType, userId])
-  @@index([accountType])
-  @@index([userId])
-  @@map("ledger_accounts")
-}
-
-model LedgerEntry {
-  id          String   @id @default(uuid()) @db.Uuid
-  accountId   String   @db.Uuid
-  paymentId   String?  @db.Uuid
-  amount      Decimal  @db.Decimal(12, 2)
-  entryType   String // DEBIT, CREDIT
-  description String
-  createdAt   DateTime @default(now())
-
-  account LedgerAccount @relation(fields: [accountId], references: [id])
-  payment Payment?      @relation(fields: [paymentId], references: [id])
-
-  @@index([accountId])
-  @@index([paymentId])
-  @@index([createdAt])
-  @@map("ledger_entries")
-}
-
-model ListingVerification {
-  id              String                    @id @default(uuid()) @db.Uuid
-  propertyId      String                    @db.Uuid
-  landlordId      String                    @db.Uuid
-  documentType    String // OWNERSHIP_DEED, UTILITY_BILL, OTHER
-  documentUrl     String
-  documentHash    String? // Perceptual hash for duplicate detection
-  status          ListingVerificationStatus @default(PENDING)
-  rejectionReason String?
-  reviewedBy      String?                   @db.Uuid
-  reviewedAt      DateTime?
-  createdAt       DateTime                  @default(now())
-  updatedAt       DateTime                  @updatedAt
-
-  property Property @relation(fields: [propertyId], references: [id])
-  landlord User     @relation("LandlordVerifications", fields: [landlordId], references: [id])
-  reviewer User?    @relation("VerificationReviewer", fields: [reviewedBy], references: [id])
-
-  @@index([propertyId])
-  @@index([landlordId])
-  @@index([status])
-  @@map("listing_verifications")
-}
-
-model Report {
-  id          String       @id @default(uuid()) @db.Uuid
-  reporterId  String       @db.Uuid
-  targetType  String // LISTING, USER, MESSAGE
-  targetId    String       @db.Uuid
-  reason      String
-  description String?
-  status      ReportStatus @default(PENDING)
-  resolution  String?
-  resolvedBy  String?      @db.Uuid
-  resolvedAt  DateTime?
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
-
-  reporter User  @relation("Reporter", fields: [reporterId], references: [id])
-  resolver User? @relation("Resolver", fields: [resolvedBy], references: [id])
-
-  @@index([reporterId])
-  @@index([targetType, targetId])
-  @@index([status])
-  @@map("reports")
-}
-
-model Review {
-  id         String   @id @default(uuid()) @db.Uuid
-  reviewerId String   @db.Uuid
-  revieweeId String   @db.Uuid
-  propertyId String   @db.Uuid
-  leaseId    String?  @db.Uuid
-  visitId    String?  @db.Uuid
-  rating     Int // 1-5
-  comment    String?
-  isVerified Boolean  @default(false) // True if based on completed lease or verified visit
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
-
-  reviewer User            @relation("Reviewer", fields: [reviewerId], references: [id])
-  reviewee User            @relation("Reviewee", fields: [revieweeId], references: [id])
-  property Property        @relation(fields: [propertyId], references: [id])
-  lease    LeaseAgreement? @relation(fields: [leaseId], references: [id])
-  visit    VisitRequest?   @relation(fields: [visitId], references: [id])
-
-  @@unique([reviewerId, revieweeId, propertyId])
-  @@index([reviewerId])
-  @@index([revieweeId])
-  @@index([propertyId])
-  @@index([rating])
-  @@map("reviews")
-}
-
-model TrustScoreHistory {
-  id           String   @id @default(uuid()) @db.Uuid
-  userId       String   @db.Uuid
-  userType     String // LANDLORD, TENANT
-  oldScore     Int
-  newScore     Int
-  changeReason String
-  eventType    String // VISIT_COMPLETED, NO_SHOW, PAYMENT_ACKNOWLEDGED, DISPUTE, etc.
-  eventId      String?  @db.Uuid
-  metadata     Json?
-  createdAt    DateTime @default(now())
-
-  user User @relation("TrustScoreHistory", fields: [userId], references: [id])
-
-  @@index([userId])
-  @@index([userType])
-  @@index([eventType])
-  @@index([createdAt])
-  @@map("trust_score_history")
-}
-
-model NotificationPreference {
-  id               String           @id @default(uuid()) @db.Uuid
-  userId           String           @db.Uuid
-  notificationType NotificationType
-  channel          String // IN_APP, PUSH, EMAIL
-  enabled          Boolean          @default(true)
-  createdAt        DateTime         @default(now())
-  updatedAt        DateTime         @updatedAt
-
-  user User @relation("NotificationPreferences", fields: [userId], references: [id], onDelete: Cascade)
-
-  @@unique([userId, notificationType, channel])
-  @@index([userId])
-  @@index([notificationType])
-  @@map("notification_preferences")
-}
-
-model UserLocationPreference {
-  id              String   @id @default(uuid()) @db.Uuid
-  userId          String   @unique @db.Uuid
-  city            String?
-  district        String?
-  preferredAreas  String?
-  locationEnabled Boolean  @default(true)
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@map("user_location_preferences")
 }

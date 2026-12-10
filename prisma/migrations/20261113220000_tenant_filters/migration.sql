@@ -2,7 +2,6 @@
 ALTER TABLE "properties" ADD COLUMN "allowedOccupation" TEXT,
 ADD COLUMN "allowedMaritalStatus" TEXT,
 ADD COLUMN "allowedFamilyType" TEXT,
-ADD COLUMN "maxFamilySize" INTEGER,
 ADD COLUMN "allowPets" BOOLEAN NOT NULL DEFAULT false,
 ADD COLUMN "allowSmoking" BOOLEAN NOT NULL DEFAULT false,
 ADD COLUMN "strictReturnTime" BOOLEAN NOT NULL DEFAULT false,
