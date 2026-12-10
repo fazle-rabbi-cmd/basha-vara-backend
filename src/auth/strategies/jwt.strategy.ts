@@ -60,9 +60,17 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
     }
 
     const roleNames = user.roles.map((r) => r.role.name);
-    const permissions = user.roles.flatMap((r) =>
-      (r.role as any).rolePermissions?.map((rp: any) => rp.permission.name as SystemPermission) || [],
-    );
+    const activeRole = roleNames.includes(user.activeRole || '')
+      ? user.activeRole!
+      : roleNames[0] || null;
+    const activeRoleEntry = user.roles.find((entry) => entry.role.name === activeRole);
+    const permissions = activeRoleEntry?.role.rolePermissions.map(
+      (entry) => entry.permission.name as SystemPermission,
+    ) || [];
+
+    if (activeRole !== user.activeRole) {
+      await this.prisma.user.update({ where: { id: user.id }, data: { activeRole } });
+    }
 
     return {
       id: user.id,
@@ -72,6 +80,8 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       avatarUrl: user.avatarUrl,
       status: user.status,
       roles: roleNames,
+      role: activeRole,
+      activeRole,
       permissions,
     };
   }

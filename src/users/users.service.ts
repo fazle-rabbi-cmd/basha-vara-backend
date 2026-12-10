@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { UpdateUserDto } from './dto/update-user.dto.js';
 import { UpdateTenantProfileDto } from './dto/update-tenant-profile.dto.js';
@@ -95,6 +95,74 @@ export class UsersService {
       landlordProfile: normalizeLandlordProfile(user.landlordProfile),
       createdAt: user.createdAt,
       updatedAt: user.updatedAt,
+    };
+  }
+
+  async getActiveRoleContext(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      include: {
+        roles: {
+          include: {
+            role: {
+              include: { rolePermissions: { include: { permission: true } } },
+            },
+          },
+        },
+      },
+    });
+
+    if (!user) throw new NotFoundException('User not found');
+
+    const assignedRoles = user.roles.map((entry) => entry.role.name);
+    const activeRole = assignedRoles.includes(user.activeRole || '')
+      ? user.activeRole!
+      : (assignedRoles[0] || null);
+
+    const activeRolePermissions = activeRole
+      ? user.roles
+          .find((entry) => entry.role.name === activeRole)
+          ?.role.rolePermissions.map((entry) => entry.permission.name) || []
+      : [];
+
+    if (activeRole !== user.activeRole) {
+      await this.prisma.user.update({
+        where: { id: userId },
+        data: { activeRole },
+      });
+    }
+
+    return {
+      activeRole,
+      assignedRoles,
+      effectivePermissions: activeRolePermissions,
+    };
+  }
+
+  async switchActiveRole(userId: string, requestedRole: string) {
+    const normalizedRole = requestedRole.toUpperCase();
+
+    const assignment = await this.prisma.userRole.findFirst({
+      where: { userId, role: { name: normalizedRole } },
+      include: { role: { include: { rolePermissions: { include: { permission: true } } } } },
+    });
+
+    if (!assignment) {
+      throw new ForbiddenException('You are not assigned to the requested role');
+    }
+
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { activeRole: normalizedRole },
+    });
+
+    const effectivePermissions = assignment.role.rolePermissions.map(
+      (entry) => entry.permission.name,
+    );
+
+    return {
+      activeRole: normalizedRole,
+      effectivePermissions,
     };
   }
 

@@ -510,7 +510,6 @@ describe('PropertiesService - Update & Create Tests', () => {
         ...mockProperty,
         allowedOccupation: 'WORKING',
         allowedMaritalStatus: 'MARRIED',
-        maxFamilySize: 4,
         allowPets: true,
         allowSmoking: false,
       };
@@ -521,14 +520,12 @@ describe('PropertiesService - Update & Create Tests', () => {
       const result = await service.update('prop-1', 'landlord-1', ['LANDLORD'], {
         allowedOccupation: 'WORKING',
         allowedMaritalStatus: 'MARRIED',
-        maxFamilySize: 4,
         allowPets: true,
         allowSmoking: false,
       } as any);
 
-      expect(result.allowedOccupation).toBe('WORKING');
+      expect(result.allowedOccupancy).toBe('WORKING');
       expect(result.allowedMaritalStatus).toBe('MARRIED');
-      expect(result.maxFamilySize).toBe(4);
       expect(result.allowPets).toBe(true);
       expect(result.allowSmoking).toBe(false);
     });

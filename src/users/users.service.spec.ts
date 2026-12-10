@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { NotFoundException } from '@nestjs/common';
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { UsersService } from './users.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { UpdateUserDto } from './dto/update-user.dto.js';
@@ -24,6 +24,9 @@ describe('UsersService', () => {
       findUnique: vi.fn(),
       upsert: vi.fn(),
     },
+    userRole: {
+      findFirst: vi.fn(),
+    },
   };
 
   beforeEach(async () => {
@@ -43,6 +46,35 @@ describe('UsersService', () => {
 
   afterEach(() => {
     vi.clearAllMocks();
+  });
+
+  describe('switchActiveRole', () => {
+    it('switches to an assigned role and persists it', async () => {
+      mockPrismaService.userRole.findFirst.mockResolvedValue({
+        role: {
+          name: 'LANDLORD',
+          rolePermissions: [
+            { permission: { name: 'PROPERTY_CREATE' } },
+          ],
+        },
+      });
+
+      const result = await service.switchActiveRole('user-1', 'LANDLORD');
+
+      expect(mockPrismaService.user.update).toHaveBeenCalledWith({
+        where: { id: 'user-1' },
+        data: { activeRole: 'LANDLORD' },
+      });
+      expect(result.activeRole).toBe('LANDLORD');
+      expect(result.effectivePermissions).toContain('PROPERTY_CREATE');
+    });
+
+    it('rejects switching to an unassigned role', async () => {
+      mockPrismaService.userRole.findFirst.mockResolvedValue(null);
+
+      await expect(service.switchActiveRole('user-1', 'ADMIN')).rejects.toBeInstanceOf(ForbiddenException);
+      expect(mockPrismaService.user.update).not.toHaveBeenCalled();
+    });
   });
 
   describe('getUserById', () => {

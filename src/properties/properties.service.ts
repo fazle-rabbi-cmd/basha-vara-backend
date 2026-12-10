@@ -367,7 +367,6 @@ export class PropertiesService {
 
     if (tenantProfile.householdSize) {
       conditions.push(
-        { OR: [{ maxFamilySize: null }, { maxFamilySize: { gte: tenantProfile.householdSize } }] },
         { OR: [{ maxOccupancy: null }, { maxOccupancy: { gte: tenantProfile.householdSize } }] },
       );
     }
@@ -435,10 +434,6 @@ export class PropertiesService {
       const isFamily = tenantProfile.maritalStatus === 'MARRIED' || (tenantProfile.householdSize && tenantProfile.householdSize > 1);
       if (property.allowedFamilyType === 'FAMILY' && !isFamily) return false;
       if (property.allowedFamilyType === 'BACHELOR' && isFamily) return false;
-    }
-
-    if (property.maxFamilySize && tenantProfile.householdSize && tenantProfile.householdSize > property.maxFamilySize) {
-      return false;
     }
 
     if (property.maxOccupancy && tenantProfile.householdSize && tenantProfile.householdSize > property.maxOccupancy) {
@@ -605,7 +600,6 @@ export class PropertiesService {
           allowedOccupation: dto.allowedOccupation,
           allowedMaritalStatus: dto.allowedMaritalStatus,
           allowedFamilyType: dto.allowedFamilyType,
-          maxFamilySize: dto.maxFamilySize,
           maxOccupancy: dto.maxOccupancy,
           minChildrenAge: dto.minChildrenAge,
           maxChildrenAge: dto.maxChildrenAge,
@@ -716,7 +710,6 @@ export class PropertiesService {
           ...(dto.allowedOccupation !== undefined && { allowedOccupation: dto.allowedOccupation }),
           ...(dto.allowedMaritalStatus !== undefined && { allowedMaritalStatus: dto.allowedMaritalStatus }),
           ...(dto.allowedFamilyType !== undefined && { allowedFamilyType: dto.allowedFamilyType }),
-          ...(dto.maxFamilySize !== undefined && { maxFamilySize: dto.maxFamilySize }),
           ...(dto.maxOccupancy !== undefined && { maxOccupancy: dto.maxOccupancy }),
           ...(dto.minChildrenAge !== undefined && { minChildrenAge: dto.minChildrenAge }),
           ...(dto.maxChildrenAge !== undefined && { maxChildrenAge: dto.maxChildrenAge }),

@@ -43,9 +43,101 @@ export class AuthService {
     // Check if email already exists
     const existingUser = await this.prisma.user.findUnique({
       where: { email: normalizedEmail },
+      include: {
+        roles: { include: { role: { include: { rolePermissions: { include: { permission: true } } } } } },
+        tenantProfile: true,
+        landlordProfile: true,
+      },
     });
     if (existingUser) {
-      throw new ConflictException('An account with this email already exists');
+      if (!existingUser.passwordHash) {
+        throw new ConflictException('This account uses Google sign-in. Use Google to continue.');
+      }
+
+      const passwordMatches = await bcrypt.compare(dto.password, existingUser.passwordHash);
+      if (!passwordMatches) {
+        throw new UnauthorizedException('An account with this email already exists. Sign in with the correct password or use Google sign-in.');
+      }
+
+      const assignedRole = (dto.role ?? 'TENANT').toUpperCase();
+      const role = await this.prisma.role.findUnique({ where: { name: assignedRole } });
+      if (!role) {
+        throw new BadRequestException(`Role ${assignedRole} not found`);
+      }
+
+      const existingRoleNames = existingUser.roles.map((entry) => entry.role.name);
+
+      await this.prisma.$transaction(async (tx) => {
+        if (!existingRoleNames.includes(assignedRole)) {
+          await tx.userRole.create({
+            data: { userId: existingUser.id, roleId: role.id },
+          });
+
+          if (assignedRole === 'LANDLORD') {
+            await tx.landlordProfile.upsert({
+              where: { userId: existingUser.id },
+              create: { userId: existingUser.id, businessName: dto.fullName.trim() },
+              update: {},
+            });
+          } else {
+            await tx.tenantProfile.upsert({
+              where: { userId: existingUser.id },
+              create: { userId: existingUser.id },
+              update: {},
+            });
+          }
+        }
+
+        await tx.user.update({
+          where: { id: existingUser.id },
+          data: { activeRole: assignedRole },
+        });
+      });
+
+      const updatedUser = await this.prisma.user.findUnique({
+        where: { id: existingUser.id },
+        include: {
+          roles: { include: { role: { include: { rolePermissions: { include: { permission: true } } } } } },
+          tenantProfile: true,
+          landlordProfile: true,
+        },
+      });
+
+      if (!updatedUser) {
+        throw new InternalServerErrorException('Failed to load updated account');
+      }
+
+      const roles = updatedUser.roles.map((entry) => entry.role.name);
+      const activeRole = roles.includes(assignedRole) ? assignedRole : roles[0] || null;
+      const permissions = activeRole
+        ? updatedUser.roles
+            .find((entry) => entry.role.name === activeRole)
+            ?.role.rolePermissions.map((entry) => entry.permission.name as SystemPermission) || []
+        : [];
+      const accessToken = this.jwtService.sign({
+        sub: updatedUser.id,
+        email: updatedUser.email,
+        roles,
+        permissions,
+      });
+
+      return {
+        accessToken,
+        user: {
+          id: updatedUser.id,
+          email: updatedUser.email,
+          fullName: updatedUser.fullName,
+          phone: updatedUser.phone,
+          avatarUrl: updatedUser.avatarUrl,
+          roles,
+          role: activeRole?.toLowerCase() || null,
+          activeRole: activeRole?.toLowerCase() || null,
+          permissions,
+          effectivePermissions: permissions,
+          tenantProfile: updatedUser.tenantProfile,
+          landlordProfile: updatedUser.landlordProfile,
+        },
+      };
     }
 
     // Check phone if provided
@@ -80,6 +172,7 @@ export class AuthService {
             fullName: dto.fullName.trim(),
             phone: dto.phone?.trim() || null,
             status: UserStatus.ACTIVE,
+            activeRole: assignedRole,
             roles: {
               create: [{ roleId: role.id }],
             },
@@ -107,7 +200,11 @@ export class AuthService {
           include: {
             roles: {
               include: {
-                role: true,
+                role: {
+                  include: {
+                    rolePermissions: { include: { permission: true } },
+                  },
+                },
               },
             },
             tenantProfile: true,
@@ -146,7 +243,10 @@ export class AuthService {
           phone: newUser.phone,
           avatarUrl: newUser.avatarUrl,
           roles,
+          role: assignedRole.toLowerCase(),
+          activeRole: assignedRole.toLowerCase(),
           permissions,
+          effectivePermissions: permissions,
           tenantProfile: newUser.tenantProfile,
           landlordProfile: newUser.landlordProfile,
         },
@@ -165,7 +265,7 @@ export class AuthService {
       include: {
         roles: {
           include: {
-            role: true,
+            role: { include: { rolePermissions: { include: { permission: true } } } },
           },
         },
         tenantProfile: true,
@@ -191,9 +291,12 @@ export class AuthService {
     }
 
     const roles = user.roles.map((r) => r.role.name);
-    const permissions = user.roles.flatMap((r) =>
-      (r.role as any).rolePermissions?.map((rp: any) => rp.permission.name as SystemPermission) || [],
-    );
+    const activeRole = roles.includes(user.activeRole || '') ? user.activeRole! : roles[0] || null;
+    const permissions = activeRole
+      ? user.roles
+          .find((entry) => entry.role.name === activeRole)
+          ?.role.rolePermissions?.map((entry) => entry.permission.name as SystemPermission) || []
+      : [];
     const payload = { sub: user.id, email: user.email, roles, permissions };
     const accessToken = this.jwtService.sign(payload);
 
@@ -207,7 +310,10 @@ export class AuthService {
         avatarUrl: user.avatarUrl,
         hasPassword: Boolean(user.passwordHash),
         roles,
+        role: activeRole?.toLowerCase() || null,
+        activeRole: activeRole?.toLowerCase() || null,
         permissions,
+        effectivePermissions: permissions,
         tenantProfile: user.tenantProfile,
         landlordProfile: user.landlordProfile,
       },
@@ -241,9 +347,16 @@ export class AuthService {
     }
 
     const roles = user.roles.map((r) => r.role.name);
-    const permissions = user.roles.flatMap((r) =>
-      (r.role as any).rolePermissions?.map((rp: any) => rp.permission.name as SystemPermission) || [],
-    );
+    const activeRole = roles.includes(user.activeRole || '') ? user.activeRole : roles[0] || null;
+    const permissions = activeRole
+      ? user.roles
+          .find((entry) => entry.role.name === activeRole)
+          ?.role.rolePermissions?.map((entry) => entry.permission.name as SystemPermission) || []
+      : [];
+
+    if (activeRole !== user.activeRole) {
+      await this.prisma.user.update({ where: { id: user.id }, data: { activeRole } });
+    }
 
     return {
       id: user.id,
@@ -255,7 +368,10 @@ export class AuthService {
       hasPassword: Boolean(user.passwordHash),
       status: user.status,
       roles,
+      role: activeRole,
+      activeRole,
       permissions,
+      effectivePermissions: permissions,
       tenantProfile: user.tenantProfile,
       landlordProfile: user.landlordProfile,
       createdAt: user.createdAt,
@@ -288,7 +404,11 @@ export class AuthService {
         include: {
           roles: {
             include: {
-              role: true,
+              role: {
+                include: {
+                  rolePermissions: { include: { permission: true } },
+                },
+              },
             },
           },
           tenantProfile: true,
@@ -297,8 +417,67 @@ export class AuthService {
       });
       let isNewUser = false;
 
+      if (user && requestedRole) {
+        const assignedRole = requestedRole.toUpperCase();
+        const role = await this.prisma.role.findUnique({ where: { name: assignedRole } });
+
+        if (!role) {
+          throw new BadRequestException(`Role ${assignedRole} not found`);
+        }
+
+        const existingRoleNames = user.roles.map((entry) => entry.role.name);
+
+        await this.prisma.$transaction(async (tx) => {
+          if (!existingRoleNames.includes(assignedRole)) {
+            await tx.userRole.create({
+              data: { userId: user!.id, roleId: role.id },
+            });
+
+            if (assignedRole === 'LANDLORD') {
+              await tx.landlordProfile.upsert({
+                where: { userId: user!.id },
+                create: { userId: user!.id, businessName: user!.fullName },
+                update: {},
+              });
+            } else if (assignedRole === 'TENANT') {
+              await tx.tenantProfile.upsert({
+                where: { userId: user!.id },
+                create: { userId: user!.id },
+                update: {},
+              });
+            }
+          }
+
+          await tx.user.update({
+            where: { id: user!.id },
+            data: { activeRole: assignedRole },
+          });
+        });
+
+        user = await this.prisma.user.findUnique({
+          where: { id: user.id },
+          include: {
+            roles: {
+              include: {
+                role: {
+                  include: {
+                    rolePermissions: { include: { permission: true } },
+                  },
+                },
+              },
+            },
+            tenantProfile: true,
+            landlordProfile: true,
+          },
+        });
+      }
+
       if (!user) {
-        const assignedRole = (requestedRole ?? 'TENANT').toUpperCase();
+        if (!requestedRole) {
+          throw new UnauthorizedException('No account exists for this Google identity. Please sign up first.');
+        }
+
+        const assignedRole = requestedRole.toUpperCase();
         const role = await this.prisma.role.findUnique({
           where: { name: assignedRole },
         });
@@ -315,6 +494,7 @@ export class AuthService {
               fullName: payload.name || 'Google User',
               phone: null,
               status: UserStatus.ACTIVE,
+              activeRole: assignedRole,
               avatarUrl: payload.picture || null,
               roles: {
                 create: [{ roleId: role.id }],
@@ -337,7 +517,11 @@ export class AuthService {
             include: {
               roles: {
                 include: {
-                  role: true,
+                  role: {
+                    include: {
+                      rolePermissions: { include: { permission: true } },
+                    },
+                  },
                 },
               },
               tenantProfile: true,
@@ -368,9 +552,14 @@ export class AuthService {
       }
 
       const roles = user.roles.map((r) => r.role.name);
-      const permissions = user.roles.flatMap((r) =>
-        (r.role as any).rolePermissions?.map((rp: any) => rp.permission.name as SystemPermission) || [],
-      );
+      const activeRole = roles.includes(user.activeRole || '')
+        ? user.activeRole!
+        : (roles[0] || null);
+      const permissions = activeRole
+        ? user.roles
+            .find((entry) => entry.role.name === activeRole)
+            ?.role.rolePermissions?.map((entry) => entry.permission.name as SystemPermission) || []
+        : [];
       const jwtPayload = { sub: user.id, email: user.email, roles, permissions };
       const accessToken = this.jwtService.sign(jwtPayload);
 
@@ -384,7 +573,10 @@ export class AuthService {
           avatarUrl: user.avatarUrl,
           hasPassword: Boolean(user.passwordHash),
           roles,
+          role: activeRole?.toLowerCase() || null,
+          activeRole: activeRole?.toLowerCase() || null,
           permissions,
+          effectivePermissions: permissions,
           tenantProfile: user.tenantProfile,
           landlordProfile: user.landlordProfile,
         },
@@ -392,6 +584,7 @@ export class AuthService {
     } catch (error) {
       this.logger.error(`Google login failed: ${error instanceof Error ? error.message : String(error)}`);
       if (error instanceof UnauthorizedException) throw error;
+      if (error instanceof BadRequestException) throw error;
       throw new UnauthorizedException('Google authentication failed');
     }
   }

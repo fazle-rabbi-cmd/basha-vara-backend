@@ -21,12 +21,16 @@ export class RolesGuard implements CanActivate {
       throw new ForbiddenException('Access denied: User does not have the required permissions');
     }
 
-    // ADMIN and SUPER_ADMIN roles have access to all protected resources
-    if (user.roles.includes('ADMIN') || user.roles.includes('SUPER_ADMIN')) {
-      return true;
+    const activeRole = user.activeRole;
+
+    // Administrative route decorators remain guarded by the active context.
+    if (activeRole === 'ADMIN' || activeRole === 'SUPER_ADMIN') {
+      if (requiredRoles.some((role) => ['ADMIN', 'SUPER_ADMIN', 'MODERATOR'].includes(role))) {
+        return true;
+      }
     }
 
-    const hasRole = requiredRoles.some((role) => user.roles.includes(role));
+    const hasRole = requiredRoles.some((role) => role === activeRole);
     if (!hasRole) {
       throw new ForbiddenException(
         `Access denied: Required role(s): ${requiredRoles.join(', ')}`,

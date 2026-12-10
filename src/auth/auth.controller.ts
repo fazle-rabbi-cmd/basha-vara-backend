@@ -95,7 +95,11 @@ export class AuthController {
   @Get('google/native/start')
   @ApiOperation({ summary: 'Start Google OAuth for the native app' })
   async nativeGoogleStart(@Query('role') role: string | undefined, @Res() res: Response) {
-    const requestedRole = role === 'LANDLORD' ? 'LANDLORD' : 'TENANT';
+    const requestedRole = role === 'LANDLORD'
+      ? 'LANDLORD'
+      : role === 'TENANT'
+        ? 'TENANT'
+        : undefined;
     res.redirect(this.authService.getNativeGoogleAuthUrl(requestedRole));
   }
 
