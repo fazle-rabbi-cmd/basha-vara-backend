@@ -46,6 +46,7 @@ describe('AuthService', () => {
       findUnique: vi.fn(),
       findFirst: vi.fn(),
       create: vi.fn(),
+      update: vi.fn(),
     },
     authActionToken: {
       findUnique: vi.fn(),
@@ -55,6 +56,9 @@ describe('AuthService', () => {
     },
     role: {
       findUnique: vi.fn(),
+    },
+    userRole: {
+      create: vi.fn(),
     },
     tenantProfile: {
       create: vi.fn(),
@@ -163,6 +167,54 @@ describe('AuthService', () => {
       expect(result).toHaveProperty('accessToken', 'jwt-token');
       expect(result.user).toHaveProperty('email', dto.email);
       expect(result.user.roles).toContain('TENANT');
+    });
+
+    it('adds LANDLORD to an existing password tenant account and activates it', async () => {
+      const passwordHash = await bcrypt.hash('Password123!', 10);
+      const tenantUser = {
+        id: 'existing-tenant',
+        email: 'existing@example.com',
+        fullName: 'Existing Tenant',
+        phone: null,
+        avatarUrl: null,
+        passwordHash,
+        activeRole: 'TENANT',
+        status: UserStatus.ACTIVE,
+        roles: [{ role: { name: 'TENANT', rolePermissions: [] } }],
+        tenantProfile: { id: 'tenant-1' },
+        landlordProfile: null,
+      };
+      const landlordUser = {
+        ...tenantUser,
+        activeRole: 'LANDLORD',
+        roles: [
+          { role: { name: 'TENANT', rolePermissions: [] } },
+          { role: { name: 'LANDLORD', rolePermissions: [] } },
+        ],
+        landlordProfile: { id: 'landlord-1' },
+      };
+
+      mockPrismaService.user.findUnique
+        .mockResolvedValueOnce(tenantUser)
+        .mockResolvedValueOnce(landlordUser);
+      mockPrismaService.role.findUnique.mockResolvedValue({ id: 'landlord-role-id', name: 'LANDLORD' });
+      mockPrismaService.$transaction.mockImplementation(async (callback) => callback({
+        userRole: { create: vi.fn().mockResolvedValue({}) },
+        landlordProfile: { upsert: vi.fn().mockResolvedValue({ id: 'landlord-1' }) },
+        tenantProfile: { upsert: vi.fn() },
+        user: { update: vi.fn().mockResolvedValue({}) },
+      }));
+      mockJwtService.sign.mockReturnValue('jwt-token');
+
+      const result = await service.register({
+        email: 'existing@example.com',
+        password: 'Password123!',
+        fullName: 'Existing Tenant',
+        role: 'LANDLORD',
+      });
+
+      expect(result.user.roles).toEqual(['TENANT', 'LANDLORD']);
+      expect(result.user.activeRole).toBe('landlord');
     });
 
     it('should throw ConflictException if email already exists', async () => {
@@ -382,6 +434,57 @@ describe('AuthService', () => {
       expect(result.user.roles).toContain('LANDLORD');
     });
 
+    it('adds LANDLORD to an existing tenant Google account and activates it', async () => {
+      const existingTenant = {
+        id: 'google-tenant-1',
+        email: 'tenant@example.com',
+        fullName: 'Google Tenant',
+        phone: null,
+        avatarUrl: null,
+        passwordHash: null,
+        activeRole: 'TENANT',
+        status: UserStatus.ACTIVE,
+        roles: [{ role: { name: 'TENANT', rolePermissions: [] } }],
+        tenantProfile: { id: 'tenant-1' },
+        landlordProfile: null,
+      };
+      const landlordUser = {
+        ...existingTenant,
+        activeRole: 'LANDLORD',
+        roles: [
+          { role: { name: 'TENANT', rolePermissions: [] } },
+          { role: { name: 'LANDLORD', rolePermissions: [] } },
+        ],
+        landlordProfile: { id: 'landlord-1' },
+      };
+
+      mockPrismaService.user.findUnique
+        .mockResolvedValueOnce(existingTenant)
+        .mockResolvedValueOnce(landlordUser);
+      mockPrismaService.role.findUnique.mockResolvedValue({ id: 'landlord-role-id', name: 'LANDLORD' });
+      mockPrismaService.$transaction.mockImplementation(async (callback) => callback({
+        userRole: { create: vi.fn().mockResolvedValue({}) },
+        landlordProfile: { upsert: vi.fn().mockResolvedValue({ id: 'landlord-1' }) },
+        tenantProfile: { upsert: vi.fn() },
+        user: { update: vi.fn().mockResolvedValue({}) },
+      }));
+      mockJwtService.sign.mockReturnValue('jwt-token');
+
+      const result = await service.googleLogin('google-id-token', 'LANDLORD');
+
+      expect(result.user.roles).toEqual(['TENANT', 'LANDLORD']);
+      expect(result.user.activeRole).toBe('landlord');
+    });
+
+    it('rejects Google sign-in for an unknown account when no signup role is supplied', async () => {
+      mockPrismaService.user.findUnique.mockResolvedValueOnce(null);
+
+      await expect(service.googleLogin('google-id-token')).rejects.toThrow(
+        'No account exists for this Google identity. Please sign up first.',
+      );
+      expect(mockPrismaService.$transaction).not.toHaveBeenCalled();
+    });
+
     it('should create a passwordless user and queue an account-created email', async () => {
       const email = 'google@example.com';
       const createdUser = {
@@ -407,7 +510,7 @@ describe('AuthService', () => {
       mockPrismaService.$transaction.mockImplementation((callback) => callback(transaction));
       mockJwtService.sign.mockReturnValue('jwt-token');
 
-      const result = await service.googleLogin('google-id-token');
+      const result = await service.googleLogin('google-id-token', 'TENANT');
 
       expect(transaction.user.create).toHaveBeenCalledWith(expect.objectContaining({
         data: expect.objectContaining({

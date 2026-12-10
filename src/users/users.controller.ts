@@ -22,6 +22,7 @@ import { UpdateTenantProfileDto } from './dto/update-tenant-profile.dto.js';
 import { UpdateLandlordProfileDto } from './dto/update-landlord-profile.dto.js';
 import { UpdateContactPrivacyDto } from './dto/update-contact-privacy.dto.js';
 import { UpdateLocationPreferenceDto } from './dto/update-location-preference.dto.js';
+import { ActiveRoleDto } from './dto/active-role.dto.js';
 import { ProfileCompletionService } from './profile-completion.service.js';
 import { SystemPermission } from '@prisma/client';
 
@@ -108,6 +109,23 @@ export class UsersController {
     @Body() dto: UpdateContactPrivacyDto,
   ) {
     return this.usersService.updateContactPrivacy(userId, dto);
+  }
+
+  @Get('active-role')
+  @ApiOperation({ summary: 'Get the active workspace role and effective permissions' })
+  async getActiveRole(@CurrentUser('id') userId: string) {
+    return this.usersService.getActiveRoleContext(userId);
+  }
+
+  @Patch('active-role')
+  @ApiOperation({ summary: 'Switch to an assigned workspace role' })
+  @ApiResponse({ status: 200, description: 'Active role updated successfully' })
+  @ApiResponse({ status: 403, description: 'Requested role is not assigned to the user' })
+  async switchActiveRole(
+    @CurrentUser('id') userId: string,
+    @Body() dto: ActiveRoleDto,
+  ) {
+    return this.usersService.switchActiveRole(userId, dto.activeRole);
   }
 
   @Get('me/profile-completion')

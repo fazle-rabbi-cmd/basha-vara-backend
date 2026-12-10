@@ -31,7 +31,7 @@ export class PermissionsGuard implements CanActivate {
       throw new ForbiddenException('Access denied: User not authenticated');
     }
 
-    const userPermissions = await this.getUserPermissions(user.roles);
+    const userPermissions = await this.getUserPermissions(user.activeRole ? [user.activeRole] : user.roles);
 
     const hasAllPermissions = requiredPermissions.every((perm) =>
       userPermissions.includes(perm),
@@ -59,7 +59,7 @@ export class PermissionsGuard implements CanActivate {
   }
 
   private async getUserPermissions(roles: string[]): Promise<SystemPermission[]> {
-    const cacheKey = `user_permissions:${roles.join(',')}`;
+    const cacheKey = `user_permissions:active:${roles.join(',')}`;
     const cached = await this.cache.get(cacheKey);
 
     if (cached) {
