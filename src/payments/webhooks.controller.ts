@@ -28,7 +28,7 @@ export class WebhooksController {
     }
 
     // Process webhook idempotently
-    const { event, transactionId, status, amount, timestamp } = payload;
+    const { event: _event, transactionId, status, amount: _amount, timestamp } = payload;
 
     // Check if webhook was already processed
     const existingPayment = await this.prisma.payment.findUnique({

@@ -15,6 +15,7 @@ export class AdminService {
       publishedProperties,
       pausedProperties,
       rentedProperties,
+      draftProperties,
       totalUsers,
       tenantRoles,
       landlordRoles,
@@ -28,6 +29,7 @@ export class AdminService {
       this.prisma.property.count({ where: { status: PropertyStatus.PUBLISHED } }),
       this.prisma.property.count({ where: { status: PropertyStatus.PAUSED } }),
       this.prisma.property.count({ where: { status: PropertyStatus.RENTED } }),
+      this.prisma.property.count({ where: { status: PropertyStatus.DRAFT } }),
       this.prisma.user.count(),
       this.prisma.userRole.count({ where: { role: { name: 'TENANT' } } }),
       this.prisma.userRole.count({ where: { role: { name: 'LANDLORD' } } }),
@@ -44,6 +46,7 @@ export class AdminService {
         published: publishedProperties,
         paused: pausedProperties,
         rented: rentedProperties,
+        draft: draftProperties,
       },
       users: {
         total: totalUsers,

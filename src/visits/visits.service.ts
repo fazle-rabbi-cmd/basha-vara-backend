@@ -377,7 +377,7 @@ export class VisitsService {
 
       const tenantOtpKey = `${visitId}-tenant`;
       const landlordOtpKey = `${visitId}-landlord`;
-      const legacyTenantOtp = this.otpService.generateOtp(tenantOtpKey) || rawTenantOtp;
+      const _legacyTenantOtp = this.otpService.generateOtp(tenantOtpKey) || rawTenantOtp;
       const legacyLandlordOtp = this.otpService.generateOtp(landlordOtpKey) || Math.floor(100000 + Math.random() * 900000).toString();
 
       return tx.visitRequest.update({

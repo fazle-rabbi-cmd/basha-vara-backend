@@ -74,7 +74,7 @@ describe('NotificationEmailWorkerService - Lifecycle Tests', () => {
 
   describe('onModuleInit', () => {
     it('should initialize with Brevo API key', () => {
-      service.onModuleInit();
+      void service.onModuleInit();
 
       expect(service['brevoApiKey']).toBe('test-brevo-key');
       expect(service['transporter']).toBeUndefined();
@@ -96,7 +96,7 @@ describe('NotificationEmailWorkerService - Lifecycle Tests', () => {
         return config[key];
       });
 
-      service.onModuleInit();
+      void service.onModuleInit();
 
       expect(service['brevoApiKey']).toBeUndefined();
       expect(service['transporter']).toBeDefined();
@@ -118,7 +118,7 @@ describe('NotificationEmailWorkerService - Lifecycle Tests', () => {
         return config[key];
       });
 
-      service.onModuleInit();
+      void service.onModuleInit();
 
       expect(service['brevoApiKey']).toBeUndefined();
       expect(service['transporter']).toBeUndefined();
@@ -128,7 +128,7 @@ describe('NotificationEmailWorkerService - Lifecycle Tests', () => {
 
   describe('onModuleDestroy', () => {
     it('should clean up transporter', async () => {
-      service.onModuleInit();
+      void service.onModuleInit();
 
       service['transporter'] = {
         close: vi.fn(),

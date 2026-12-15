@@ -2,8 +2,6 @@ import { Injectable, NotFoundException, BadRequestException, ForbiddenException 
 import { PrismaService } from '../prisma/prisma.service.js';
 import { GeneratePoliceVerificationDto, PoliceVerificationResponseDto } from './dto/police-verification.dto.js';
 import PDFDocument from 'pdfkit';
-import * as fs from 'fs';
-import * as path from 'path';
 
 @Injectable()
 export class PoliceVerificationService {
