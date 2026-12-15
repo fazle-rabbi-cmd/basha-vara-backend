@@ -67,27 +67,29 @@ describe('AdminService', () => {
 
   describe('getMetrics', () => {
     it('returns aggregated metrics', async () => {
-      const counts = [10, 5, 2, 3, 100, 60, 30, 10, 50, 20, 40, 15];
+      const counts = [10, 5, 2, 3, 1, 100, 60, 30, 10, 50, 20, 40, 15];
       prisma.property.count
         .mockResolvedValueOnce(counts[0])
         .mockResolvedValueOnce(counts[1])
         .mockResolvedValueOnce(counts[2])
-        .mockResolvedValueOnce(counts[3]);
-      prisma.user.count.mockResolvedValue(counts[4]);
+        .mockResolvedValueOnce(counts[3])
+        .mockResolvedValueOnce(counts[4]);
+      prisma.user.count.mockResolvedValue(counts[5]);
       prisma.userRole.count
-        .mockResolvedValueOnce(counts[5])
         .mockResolvedValueOnce(counts[6])
-        .mockResolvedValueOnce(counts[7]);
+        .mockResolvedValueOnce(counts[7])
+        .mockResolvedValueOnce(counts[8]);
       prisma.visitRequest.count
-        .mockResolvedValueOnce(counts[8])
-        .mockResolvedValueOnce(counts[9]);
+        .mockResolvedValueOnce(counts[9])
+        .mockResolvedValueOnce(counts[10]);
       prisma.rentalApplication.count
-        .mockResolvedValueOnce(counts[10])
-        .mockResolvedValueOnce(counts[11]);
+        .mockResolvedValueOnce(counts[11])
+        .mockResolvedValueOnce(counts[12]);
 
       const result = await service.getMetrics();
 
       expect(result.properties.total).toBe(10);
+      expect(result.properties.draft).toBe(1);
       expect(result.users.tenants).toBe(60);
       expect(result.visits.pending).toBe(20);
       expect(result.applications.submitted).toBe(15);

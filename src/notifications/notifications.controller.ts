@@ -33,8 +33,11 @@ export class NotificationsController {
   @Get('unread-count')
   @ApiOperation({ summary: 'Get unread notification count' })
   @ApiResponse({ status: 200, description: 'Unread count' })
-  async getUnreadCount(@CurrentUser('id') userId: string) {
-    const count = await this.notificationsService.getUnreadCount(userId);
+  async getUnreadCount(
+    @CurrentUser('id') userId: string,
+    @Query('role') role?: string,
+  ) {
+    const count = await this.notificationsService.getUnreadCount(userId, role);
     return { count };
   }
 

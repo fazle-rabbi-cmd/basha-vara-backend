@@ -5,6 +5,7 @@ import { PushNotificationsService } from '../push-notifications/push-notificatio
 import { buildPaginatedResult, resolvePagination } from '../common/pagination/pagination.util.js';
 import { NotificationQueryDto } from './dto/notification-query.dto.js';
 import { MessagingGateway } from '../websockets/gateway.gateway.js';
+import { NotificationMatrixService } from './notification-matrix.service.js';
 
 @Injectable()
 export class NotificationsService {
@@ -12,9 +13,13 @@ export class NotificationsService {
     private prisma: PrismaService,
     private pushNotificationsService: PushNotificationsService,
     private messagingGateway: MessagingGateway,
+    private notificationMatrixService: NotificationMatrixService,
   ) {}
 
   async create(userId: string, type: NotificationType, title: string, message: string, data?: any) {
+    const matrixEntry = await this.notificationMatrixService.getMatrixForEvent(type);
+    const targetRole = matrixEntry?.recipient || null;
+
     const notification = await this.prisma.notification.create({
       data: {
         userId,
@@ -22,11 +27,12 @@ export class NotificationsService {
         title,
         message,
         data: data || {},
+        targetRole,
       },
     });
 
     // Get updated unread count
-    const unreadCount = await this.getUnreadCount(userId);
+    const unreadCount = await this.getUnreadCount(userId, targetRole || undefined);
 
     // Emit WebSocket event for real-time update
     try {
@@ -62,6 +68,10 @@ export class NotificationsService {
 
     if (query.unreadOnly || query.category === 'unread') {
       where.isRead = false;
+    }
+
+    if (query.role && query.role !== 'BOTH') {
+      where.targetRole = query.role;
     }
 
     if (query.category === 'visits') {
@@ -108,13 +118,17 @@ export class NotificationsService {
     return buildPaginatedResult(notifications, total, page, limit);
   }
 
-  async getUnreadCount(userId: string): Promise<number> {
-    return this.prisma.notification.count({
-      where: {
-        userId,
-        isRead: false,
-      },
-    });
+  async getUnreadCount(userId: string, role?: string): Promise<number> {
+    const where: any = {
+      userId,
+      isRead: false,
+    };
+
+    if (role && role !== 'BOTH') {
+      where.targetRole = role;
+    }
+
+    return this.prisma.notification.count({ where });
   }
 
   async markAsRead(notificationId: string, userId: string) {

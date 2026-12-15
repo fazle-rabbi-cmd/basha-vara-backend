@@ -63,7 +63,7 @@ describe('PushNotificationsService - Firebase Init', () => {
       FIREBASE_CLIENT_EMAIL: 'test@example.com',
     });
 
-    service.onModuleInit();
+    void service.onModuleInit();
 
     expect(mockCert).toHaveBeenCalledWith({
       projectId: 'test-project',
@@ -84,7 +84,7 @@ describe('PushNotificationsService - Firebase Init', () => {
       FIREBASE_CLIENT_EMAIL: 'test@example.com',
     });
 
-    service.onModuleInit();
+    void service.onModuleInit();
 
     expect(mockInitializeApp).not.toHaveBeenCalled();
     expect(mockGetMessaging).toHaveBeenCalledWith({ name: 'existing-app' });
@@ -98,7 +98,7 @@ describe('PushNotificationsService - Firebase Init', () => {
       FIREBASE_CLIENT_EMAIL: 'test@example.com',
     });
 
-    service.onModuleInit();
+    void service.onModuleInit();
 
     expect(mockInitializeApp).not.toHaveBeenCalled();
     expect(service['messaging']).toBeUndefined();

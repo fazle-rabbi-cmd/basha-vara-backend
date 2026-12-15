@@ -98,14 +98,34 @@ export class MessagesService {
     return messages.map((m) => this.mapToResponse(m));
   }
 
-  async getConversations(userId: string): Promise<any[]> {
+  async getConversations(userId: string, role?: string): Promise<any[]> {
+    const where: any = {
+      OR: [
+        { senderId: userId },
+        { receiverId: userId },
+      ],
+    };
+
+    // If role is specified, filter by property ownership
+    if (role) {
+      const normalizedRole = role.toUpperCase();
+      if (normalizedRole === 'LANDLORD') {
+        // Only show conversations where user is the landlord of the property
+        where.property = {
+          landlordId: userId,
+        };
+      } else if (normalizedRole === 'TENANT') {
+        // Only show conversations where user is NOT the landlord of the property
+        where.property = {
+          landlordId: {
+            not: userId,
+          },
+        };
+      }
+    }
+
     const messages = await this.prisma.message.findMany({
-      where: {
-        OR: [
-          { senderId: userId },
-          { receiverId: userId },
-        ],
-      },
+      where,
       include: {
         sender: {
           select: {
@@ -127,6 +147,7 @@ export class MessagesService {
           select: {
             id: true,
             title: true,
+            landlordId: true,
           },
         },
       },
