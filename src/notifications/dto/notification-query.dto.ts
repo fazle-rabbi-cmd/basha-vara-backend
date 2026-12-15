@@ -1,6 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsBoolean, IsIn, IsOptional } from 'class-validator';
+import { IsBoolean, IsIn, IsOptional, IsString } from 'class-validator';
 import { PaginationQueryDto } from '../../common/dto/pagination.dto.js';
 
 export type NotificationCategory = 'all' | 'unread' | 'visits' | 'applications' | 'properties';
@@ -16,4 +16,10 @@ export class NotificationQueryDto extends PaginationQueryDto {
   @IsOptional()
   @IsIn(['all', 'unread', 'visits', 'applications', 'properties'])
   category?: NotificationCategory;
+
+  @ApiPropertyOptional({ description: 'Filter by target role (TENANT, LANDLORD, ADMIN, BOTH)' })
+  @IsOptional()
+  @IsString()
+  @IsIn(['TENANT', 'LANDLORD', 'ADMIN', 'BOTH'])
+  role?: string;
 }

@@ -49,8 +49,9 @@ export class MessagesController {
   @ApiResponse({ status: 200, description: 'Conversations retrieved successfully' })
   async getConversations(
     @CurrentUser('id') userId: string,
+    @Query('role') role?: string,
   ): Promise<any[]> {
-    return this.messagesService.getConversations(userId);
+    return this.messagesService.getConversations(userId, role);
   }
 
   @Patch(':id/read')
